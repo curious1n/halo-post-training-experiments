@@ -9,14 +9,14 @@
 ---
 
 ## Phase 0 — Discovery, Environment Verification & Scaffolding (~30 min)
-- [ ] Inspect `whitecircle/halo` repository (`agent-docs/`, `examples/sft/qwen3_5/qwen3.5-9b-vl-ocr-olmocr.yaml`, `examples/sft/qwen3_5/qwen3.5-9b-vl-docvqa.yaml`, `examples/grpo/online/qwen3_5/`) to capture exact Halo YAML schema and dataset format (`messages` + `images_field`).
-- [ ] Inspect `naazimsnh02/medocr-vision-dataset` columns, splits, image resolutions, and sample annotations — specifically verifying how many rows are synthetic upstream from `chinmays18/medical-prescription-dataset`.
-- [ ] Download & inspect Synthea 100-patient FHIR sample (filtered for older adults `age >= 65`) for seeding US visit summaries and caregiver notes.
-- [ ] Verify Modal CLI authentication (strictly primary `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`) and run a minimal smoke test pulling `public.ecr.aws/whitecircle/halo:hopper` on a Modal H100 (confirm `halo --help`, GPU visibility, and HF token access without printing secrets).
-- [ ] Decide dataset enrichment engine (external LLM API key if configured vs. Modal-hosted open LLM using existing Modal + HF tokens).
-- [ ] Scaffold monorepo directories (`shared/`, `data/`, `ml/`, `apps/web/`, `apps/mobile/`), `.gitignore` (strictly ignoring `.env`, `data/raw/`, `data/processed/`, `node_modules/`), `.env.example`, and `pyproject.toml`.
+- [x] Inspect `whitecircle/halo` repository (`agent-docs/`, `examples/sft/qwen3_5/qwen3.5-9b-vl-ocr-olmocr.yaml`, `examples/sft/qwen3_5/qwen3.5-9b-vl-docvqa.yaml`, `examples/grpo/online/qwen3_5/`) to capture exact Halo YAML schema and dataset format (`messages` + `images_field`).
+- [x] Inspect `naazimsnh02/medocr-vision-dataset` columns, splits, image resolutions, and sample annotations — specifically verifying how many rows are synthetic upstream from `chinmays18/medical-prescription-dataset`.
+- [x] Download & inspect Synthea 100-patient FHIR sample (filtered for older adults `age >= 65`) for seeding US visit summaries and caregiver notes.
+- [x] Verify Modal CLI authentication (strictly primary `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`) and run a minimal smoke test pulling `public.ecr.aws/whitecircle/halo:hopper` on a Modal H100 (confirm `halo --help`, GPU visibility, and HF token access without printing secrets).
+- [x] Decide dataset enrichment engine (external LLM API key if configured vs. Modal-hosted open LLM using existing Modal + HF tokens). **Decision:** Modal-hosted open LLM (only Modal + HF tokens are configured in `.env`).
+- [x] Scaffold monorepo directories (`shared/`, `data/`, `ml/`, `apps/web/`, `apps/mobile/`), `.gitignore` (strictly ignoring `.env`, `data/raw/`, `data/processed/`, `node_modules/`), `.env.example`, and `pyproject.toml`.
 
-**DoD:** Verified Halo container on Modal H100, verified HF/Synthea schemas, clean repo skeleton ready.
+**DoD:** Verified Halo container on Modal H100, verified HF/Synthea schemas, clean repo skeleton ready. *(Complete)*
 
 ---
 
@@ -64,7 +64,7 @@
 - [ ] Run a 10-step smoke test on Modal H100 to verify loss curve, VLM image batching, memory headroom, and checkpoint export.
 - [ ] Run full Stage 1 Halo SFT training job on Modal H100 over the ~500–800 row v1 dataset (scale dataset only if post-eval shows clear underfitting and schedule allows).
 - [ ] Run `ml/eval/run_eval.py` on the Halo SFT checkpoint (full `eval_holdout` + **15-photo image-vs-transcription diagnostic**) and save Base vs. SFT comparison table + qualitative error analysis (explicitly documenting **at least one real failure alongside successes**) to `ml/eval/reports/comparison.md`.
-- [~] **Stretch (Stage 2 — Halo Online GRPO / RLVR):** Create `ml/configs/halo_grpo_qwen35_4b.yaml` hooked to `ml/rewards.py`, run short GRPO pass optimizing schema + schedule/explicit-time fidelity + unmatched/invented false-reminder suppression + hold-vs-stop judgment + blurry-dose abstention, and append GRPO row to `ml/eval/reports/comparison.md`.
+- [~] **Stretch (Stage 2 — Halo VLM SMPO / Verifier-Ranked Preference Optimization):** *(Phase 0 discovery: Halo's Online/Offline GRPO routes are text-only and raise on image prompts, whereas Halo VLM SMPO `halo launch smpo` natively supports image-conditioned preference pairs via `DataCollatorForVLMSMPO` with no reference model.)* Generate Stage 1 SFT rollouts, score & rank them with `ml/rewards.py` (optimizing schema + schedule/explicit-time fidelity + unmatched/invented false-reminder suppression + hold-vs-stop judgment + blurry-dose abstention), create `ml/configs/halo_smpo_qwen35_4b.yaml`, run Halo VLM SMPO, and append Stage 2 row to `ml/eval/reports/comparison.md`.
 
 **DoD:** Fine-tuned `Qwen/Qwen3.5-4B` checkpoint saved on Modal Volume with verified quantitative gains and 15-photo diagnostic logged.
 

@@ -40,8 +40,18 @@ To stand out for the Halo Competition (**Best use of Modal**), the deliverable f
 | **Mobile Path (Later)** | Separate `apps/mobile/` (Expo / React Native) | Reuses `shared/schema/medical_record.json` and the Modal `/analyze` endpoint without duplicating ML/backend logic. |
 | **Secrets & Credentials** | Local `.env` (already contains Modal and Hugging Face tokens) | `.env` must remain gitignored and never printed or committed. |
 
-### Open Check Before Starting Phase 2
-- **Dataset Enrichment Generator:** Confirm whether an external LLM API key is available in `.env`, or run the ground-truth-conditioned enrichment script using an open model hosted on Modal (using the existing Modal + HF tokens).
+### Resolved Phase 0 Checks & Verified Findings
+- **Dataset Enrichment Generator:** `.env` contains Modal + Hugging Face credentials and no external LLM API key; **locked in Modal-hosted open LLM** (using existing primary Modal + HF tokens) for ground-truth-conditioned enrichment in Phase 3.
+- **Modal H100 + Halo Hopper Container (`public.ecr.aws/whitecircle/halo:hopper`):** Verified end-to-end on `NVIDIA H100 80GB HBM3` (`torch 2.11.0+cu130`, `transformers 5.23.0`, `trl 1.14.2`, `peft 0.18.1`, `fla 0.6.0`, `causal_conv1d 1.6.2.post1`, `flash_attn 2.8.3.post1`, `liger_kernel`, `halo --help` exit 0, `/workspace/scripts/training/sft.py` present, `Qwen/Qwen3.5-4B` `Qwen3_5Config` with `vision_config` loaded via HF token). **Operational requirement:** set `MODAL_IMAGE_BUILDER_VERSION=2025.06` and `setup_dockerfile_commands=["ENTRYPOINT []"]` when using `modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper")` so Modal mounts runtime deps cleanly onto Halo's Python 3.12 image without legacy `pip` builds.
+- **Halo VLM Schema & Stage 2 Modality Findings:**
+  - **SFT-VLM (`halo launch sft`):** Natively supports local paths (`.jsonl`/`.parquet`/HF dataset directories), embedded `{"type": "image", "image": "<path_or_data_uri>"}` messages or `images_field`, `min_pixels`/`max_pixels`, `assistant_message_template: "<|im_start|>assistant\n"`, `pad_token: <|endoftext|>`, `eos_token: <|im_end|>`, and requires `remove_unused_columns: false` with `packing` / `padding_free` disabled. The VLM collator raises rather than truncates on over-length rows, so set `max_length` and `max_pixels` carefully.
+  - **Stage 2 Stretch Adjustment:** Halo's `grpo/online.py` and `grpo/offline.py` currently reject image prompts (text-only routes). Halo **VLM SMPO** (`halo launch smpo`, `DataCollatorForVLMSMPO`, reference-model-free) natively supports multimodal preference pairs (`prompt`, `images`, `chosen`, `rejected`) — so Stage 2 stretch will score SFT rollouts with our deterministic `ml/rewards.py` verifier and train via **Halo VLM SMPO**.
+- **`naazimsnh02/medocr-vision-dataset` Verified Composition (MIT, 2,462 rows: 1,969 train / 246 val / 247 test; columns `image`, `text`; W=`250..2000`, H=`250..2339`):**
+  - 1,000 rows (40.6%): `chinmays18/medical-prescription-dataset` — **100% synthetic** prescriptions (`<s_ocr>` structured text, 800×1000 px); useful for training/pipeline only, never as real-handwriting holdout proof.
+  - 426 rows (17.3%): `dikshaasinghhh/bajaj` — printed medical lab reports (high-res markdown tables).
+  - 36 rows (1.5%): `saurabh1896/OMR-scanned-documents` — scanned OMR forms.
+  - 1,000 rows (40.6%): `mychen76/invoices-and-receipts_ocr_v1` — general invoices/receipts (reusable as `non_medical` negative examples).
+- **Synthea 100-Patient FHIR Sample (`data/raw/synthea/fhir/`, gitignored):** 112 Patient bundles containing **13 living older adults (`age >= 65`)**, all with 2–12 active medications plus extensive stopped/PRN medication histories (e.g., metoprolol succinate ER, clopidogrel, simvastatin, nitroglycerin spray PRN, aspirin, discontinued HCTZ/lisinopril/Humulin).
 
 ---
 
