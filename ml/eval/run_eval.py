@@ -200,7 +200,10 @@ class VlmEvalRunner:
             self.model = PeftModel.from_pretrained(self.model, self.adapter_path)
 
         self.model.eval()
-        hf_cache_vol.commit()
+        try:
+            hf_cache_vol.commit()
+        except Exception as exc:  # noqa: BLE001
+            print(f"[run_eval] Warning: non-fatal hf_cache_vol.commit() error on load: {exc}", flush=True)
         load_s = time.perf_counter() - t_load0
         print(
             f"[run_eval] Loaded model={self.model_id} adapter={self.adapter_path or 'none'} "
@@ -345,8 +348,14 @@ class VlmEvalRunner:
                     }
                 )
         finally:
-            # Persist newly compiled Triton/FLA autotune caches even on mid-batch errors
-            hf_cache_vol.commit()
+            # Persist newly compiled Triton/FLA autotune caches without risking shard failure on contention
+            try:
+                hf_cache_vol.commit()
+            except Exception as exc:  # noqa: BLE001
+                print(
+                    f"[run_eval] Warning: non-fatal hf_cache_vol.commit() error after batch: {exc}",
+                    flush=True,
+                )
 
         return outputs
 
@@ -455,6 +464,7 @@ def run_evaluation(
     max_pixels: int = 0,
     volume_prefix: str = "",
     chunk_size: int = DEFAULT_RPC_CHUNK_SIZE,
+    concurrency: int = 1,
     limit: int = 0,
 ) -> dict[str, Any]:
     """Run Modal H100 evaluation (or offline rescoring) and write Markdown + JSON artifacts."""
@@ -463,6 +473,8 @@ def run_evaluation(
 
     if mode not in {"image", "text", "both"}:
         raise ValueError(f"--mode must be 'image', 'text', or 'both'; got {mode!r}")
+    if concurrency < 1:
+        raise ValueError(f"--concurrency must be >= 1; got {concurrency!r}")
 
     dataset_path = Path(dataset)
     report_path = Path(report)
@@ -493,17 +505,37 @@ def run_evaluation(
             max_pixels=max_pixels,
         )
         raw_predictions = []
-        step = max(1, chunk_size)
-        for idx in range(0, len(payloads), step):
-            chunk = payloads[idx : idx + step]
-            chunk_out = runner.infer_batch.remote(
-                items=chunk,
-                prompt=prompt_text,
-                max_new_tokens=max_new_tokens,
-                enable_thinking=enable_thinking,
-                reload_datasets_vol=bool(volume_prefix and idx == 0),
+        if concurrency > 1 and len(payloads) > 1:
+            # Spread payloads evenly across parallel Modal H100 containers via `.map(...)`
+            # while respecting `chunk_size` in local RPC mode to stay well under payload caps.
+            n_workers = min(concurrency, len(payloads))
+            per_shard = max(1, (len(payloads) + n_workers - 1) // n_workers)
+            if not volume_prefix:
+                per_shard = min(per_shard, max(1, chunk_size))
+            shards = [payloads[i : i + per_shard] for i in range(0, len(payloads), per_shard)]
+            mapped_results = runner.infer_batch.map(
+                shards,
+                kwargs={
+                    "prompt": prompt_text,
+                    "max_new_tokens": max_new_tokens,
+                    "enable_thinking": enable_thinking,
+                    "reload_datasets_vol": bool(volume_prefix),
+                },
             )
-            raw_predictions.extend(chunk_out)
+            for shard_out in mapped_results:
+                raw_predictions.extend(shard_out)
+        else:
+            step = max(1, chunk_size)
+            for idx in range(0, len(payloads), step):
+                chunk = payloads[idx : idx + step]
+                chunk_out = runner.infer_batch.remote(
+                    items=chunk,
+                    prompt=prompt_text,
+                    max_new_tokens=max_new_tokens,
+                    enable_thinking=enable_thinking,
+                    reload_datasets_vol=bool(volume_prefix and idx == 0),
+                )
+                raw_predictions.extend(chunk_out)
 
     # Avoid clobbering `predictions_in` unless `predictions_out` is explicitly set to another path.
     pred_out_path: Path | None = None
@@ -605,6 +637,7 @@ def main(
     max_pixels: int = 0,
     volume_prefix: str = "",
     chunk_size: int = DEFAULT_RPC_CHUNK_SIZE,
+    concurrency: int = 1,
     limit: int = 0,
 ) -> None:
     """Modal CLI entrypoint wrapping `run_evaluation`."""
@@ -624,5 +657,6 @@ def main(
         max_pixels=max_pixels,
         volume_prefix=volume_prefix,
         chunk_size=chunk_size,
+        concurrency=concurrency,
         limit=limit,
     )

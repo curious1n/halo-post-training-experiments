@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    background: {{ paper_bg | default('#fefae6') }};
+    font-family: "Bradley Hand", "Comic Sans MS", "Marker Felt", Georgia, serif;
+    color: #202838;
+    width: 860px;
+  }
+  .pad {
+    min-height: 620px;
+    padding: 28px 46px 36px 76px;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 39px,
+      #d4e1f0 40px
+    );
+    border-left: 4px solid #e6a8a8;
+    margin-left: 36px;
+  }
+  .title {
+    font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    color: #2d5584;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    font-size: 14px;
+    color: #54667a;
+    margin-bottom: 24px;
+  }
+  .entry {
+    font-size: 22px;
+    line-height: 40px;
+    margin: 0 0 8px 0;
+  }
+</style>
+</head>
+<body>
+  <div class="pad">
+    <div class="title">{{ header_title }}</div>
+    <div class="subtitle">{{ header_subtitle }}</div>
+    {% for line in body_lines %}
+      {% if line.strip() %}
+        <div class="entry">{{ line }}</div>
+      {% else %}
+        <div class="entry">&nbsp;</div>
+      {% endif %}
+    {% endfor %}
+  </div>
+</body>
+</html>

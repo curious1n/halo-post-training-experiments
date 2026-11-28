@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    background: #fafbfd;
+    font-family: "Courier New", Courier, monospace;
+    color: #1c222b;
+    width: 940px;
+  }
+  .header {
+    background: {{ accent_color | default('#185c80') }};
+    color: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    padding: 20px 38px;
+  }
+  .header h1 { margin: 0; font-size: 23px; }
+  .header .sub { font-size: 14px; opacity: 0.9; margin-top: 4px; }
+  .body { padding: 24px 38px 32px 38px; }
+  .meta { font-size: 16px; margin-bottom: 16px; border-bottom: 2px solid #cbd5e1; padding-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 16px; }
+  th { text-align: left; border-bottom: 2px solid #94a3b8; padding: 8px 6px; background: #eef4f8; }
+  td { padding: 8px 6px; border-bottom: 1px solid #e2e8f0; }
+  .flag-high { color: #b41e1e; font-weight: 700; }
+  .flag-low { color: #1b4f9c; font-weight: 700; }
+  .note-box {
+    font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+    background: #fff8eb;
+    border: 1px solid #e6c68a;
+    border-left: 5px solid #c97b12;
+    padding: 14px 16px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>{{ header_title }}</h1>
+    <div class="sub">{{ header_subtitle }}</div>
+  </div>
+  <div class="body">
+    <div class="meta">{{ meta_line }}</div>
+    <table>
+      <thead>
+        <tr><th>Analyte</th><th>Result</th><th>Flag</th><th>Reference Range</th></tr>
+      </thead>
+      <tbody>
+        {% for row in lab_rows %}
+        <tr>
+          <td>{{ row.name }}</td>
+          <td>{{ row.value }}</td>
+          <td class="{{ row.flag_class | default('') }}">{{ row.flag }}</td>
+          <td>{{ row.ref_range }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if clinician_note %}
+    <div class="note-box">
+      <strong>{{ note_header | default('Clinician Note:') }}</strong><br/>
+      {{ clinician_note }}
+    </div>
+    {% endif %}
+  </div>
+</body>
+</html>

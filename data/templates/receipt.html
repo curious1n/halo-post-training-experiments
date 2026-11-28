@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 26px;
+    background: #f8f7f1;
+    font-family: "Courier New", Courier, monospace;
+    color: #242424;
+    width: 540px;
+  }
+  .store { text-align: center; font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .sub { text-align: center; font-size: 14px; margin-bottom: 12px; }
+  .sep { border-top: 1px dashed #555; margin: 10px 0; }
+  .line { font-size: 16px; line-height: 1.55; white-space: pre; }
+</style>
+</head>
+<body>
+  <div class="store">{{ header_title }}</div>
+  <div class="sub">{{ header_subtitle }}</div>
+  <div class="sep"></div>
+  {% for line in body_lines %}
+    <div class="line">{{ line }}</div>
+  {% endfor %}
+</body>
+</html>

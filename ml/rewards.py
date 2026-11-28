@@ -586,6 +586,10 @@ def match_medications(
     return matched, unmatched_pred, unmatched_gt
 
 
+def _strip_bracket_notes(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"\[[^\]]*\]", " ", text)).strip()
+
+
 def score_source_quote(
     pred_quote: str | None,
     source_text: str | None = None,
@@ -594,7 +598,8 @@ def score_source_quote(
     """Score whether a predicted `source_quote` is grounded in the document text.
 
     - When `source_text` is provided, checks exact normalized substring containment first (`1.0`),
-      then best sliding-window token/char overlap against `source_text`.
+      then best sliding-window token/char overlap against `source_text` (ignoring optional
+      bracketed occlusion annotations like `[blurred]` or `[obscured]`).
     - When `source_text` is omitted, compares against `reference_quote` via containment/token F1.
     """
     norm_pred = normalize_text(pred_quote)
@@ -608,8 +613,13 @@ def score_source_quote(
         if norm_pred in norm_source:
             return 1.0
 
-        pred_tokens = _alnum_tokens(norm_pred)
-        src_tokens = _alnum_tokens(norm_source)
+        clean_pred = _strip_bracket_notes(norm_pred)
+        clean_source = _strip_bracket_notes(norm_source)
+        if clean_pred and clean_pred in clean_source:
+            return 1.0
+
+        pred_tokens = _alnum_tokens(clean_pred or norm_pred)
+        src_tokens = _alnum_tokens(clean_source or norm_source)
         if not pred_tokens or not src_tokens:
             return 0.0
 

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    background: #fcfcfa;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    color: #1a1d22;
+    width: 920px;
+  }
+  .header {
+    background: {{ accent_color | default('#1e5c4a') }};
+    color: #ffffff;
+    padding: 22px 42px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .header h1 { margin: 0; font-size: 24px; letter-spacing: 0.4px; }
+  .header .sub { margin-top: 4px; font-size: 14px; opacity: 0.9; }
+  .rx-symbol { font-size: 38px; font-weight: 800; opacity: 0.92; }
+  .content { padding: 26px 42px 34px 42px; }
+  .meta-bar {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 2px solid #d9dfe5;
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+    font-size: 16px;
+  }
+  .dx-line { font-size: 15px; color: #364152; margin-bottom: 18px; }
+  .med-list { list-style: none; padding: 0; margin: 0; }
+  .med-item {
+    border: 1px solid #d8dee6;
+    border-left: 5px solid {{ accent_color | default('#1e5c4a') }};
+    border-radius: 4px;
+    padding: 13px 16px;
+    margin-bottom: 13px;
+    background: #ffffff;
+    font-size: 17px;
+    line-height: 1.45;
+  }
+  .footer {
+    margin-top: 22px;
+    border-top: 1px solid #d9dfe5;
+    padding-top: 14px;
+    font-size: 15px;
+    color: #3a4452;
+  }
+  .followup { font-weight: 600; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>{{ header_title }}</h1>
+      <div class="sub">{{ header_subtitle }}</div>
+    </div>
+    <div class="rx-symbol">Rx</div>
+  </div>
+  <div class="content">
+    <div class="meta-bar">
+      <div><strong>Patient:</strong> {{ patient_line }}</div>
+      {% if date_line %}<div><strong>Date:</strong> {{ date_line }}</div>{% endif %}
+    </div>
+    {% if dx_line %}
+    <div class="dx-line"><strong>Dx:</strong> {{ dx_line }}</div>
+    {% endif %}
+    <ul class="med-list">
+      {% for line in med_lines %}
+      <li class="med-item">{{ line }}</li>
+      {% endfor %}
+    </ul>
+    <div class="footer">
+      {% if followup_line %}<div class="followup">{{ followup_line }}</div>{% endif %}
+      <div>{{ prescriber_line }}</div>
+    </div>
+  </div>
+</body>
+</html>
