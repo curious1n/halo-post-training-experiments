@@ -43,17 +43,25 @@ Output JSON structure:
 }
 
 Strict rules:
+0. Document classification (`document_type`):
+   - "prescription": Outpatient prescriptions, Rx orders, or clinic medication lists.
+   - "discharge_summary": Hospital discharge summaries, outpatient after-visit summaries (AVS), or pre-procedure medication summaries.
+   - "pill_bottle": Pharmacy prescription bottle, box, or pen labels (Rx#, pharmacy header, patient/sig label).
+   - "lab_report": Laboratory result sheets (with or without clinician medication notes).
+   - "caregiver_note": Informal daily logs, home care notes, or family messages about medication status.
+   - "non_medical": Receipts (including front-of-store pharmacy retail receipts), blank pages, or unrelated photos.
+
 1. Action judgment (`proposed_action`):
    - "create_reminder": ONLY for clear, active, recurring medication schedules with legible drug name, dosage, and frequency.
    - "log_history_event": Past doses already taken or reported in a caregiver note (e.g. "Dad took his morning tablet at 8 today"). Put the reported time in `reported_time` (e.g. "08:00") and leave `doses_per_day: null`, `timing_periods: []`, `explicit_times: []`. Never create a recurring reminder for a past event.
    - "mark_discontinued": Permanently stopped medications (e.g. "STOP", "Discontinue", "DC", "no longer taking"). Add a `discontinued_medication` safety flag.
-   - "mark_held": Temporarily paused medications (e.g. "Hold Eliquis 48 hours before procedure", "Hold if SBP < 100", "Pause until lab recheck"). Populate `hold_until_or_condition` and `effective_date` when stated, and add a `temporarily_held_medication` safety flag. Do NOT confuse temporary holds with permanent discontinuation.
+   - "mark_held": Temporarily paused medications (e.g. "Hold Eliquis 48 hours before procedure", "Hold if SBP < 100", "Pause until lab recheck"). Populate `hold_until_or_condition` and `effective_date` when stated, set `needs_verification: true` when restart timing/condition needs confirmation, and add a `temporarily_held_medication` safety flag. Do NOT confuse temporary holds with permanent discontinuation.
    - "prn_no_schedule": As-needed ("PRN") medications. Leave `doses_per_day: null`, `timing_periods: []`, `explicit_times: []`.
-   - "needs_review": Blurry, cropped, occluded, illegible, uncertain, or conflicting medication entries. Never guess; set `needs_verification: true` and add an appropriate safety flag.
+   - "needs_review": Blurry, cropped, occluded, illegible, uncertain, or conflicting medication entries (including any entry whose dosage is obscured or ambiguous such as "20 mg or 40 mg"). Never guess; set `dosage: null`, `needs_verification: true`, and add an appropriate safety flag.
 
 2. Strict `explicit_times` vs. normalized sig schedules:
-   - Populate `explicit_times` (24-hour "HH:MM") ONLY when a specific clock time is literally prescribed in the document (e.g. "at 7:00 AM" -> ["07:00"]; "at 8 AM and 8 PM" -> ["08:00", "20:00"]).
-   - NEVER invent clock times when only frequency or meal shorthand is written (e.g. "PO BID AC", "TID", "qHS", "every morning with food"). In those cases, `explicit_times` MUST be [].
+   - Populate `explicit_times` (24-hour "HH:MM") ONLY when a specific clock time is literally prescribed for a recurring active schedule (e.g. "at 7:00 AM" -> ["07:00"]; "at 8 AM and 8 PM" -> ["08:00", "20:00"]).
+   - NEVER invent clock times when only frequency or meal shorthand is written (e.g. "PO BID AC", "TID", "qHS", "every morning with food"), and NEVER copy a past caregiver `reported_time` into `explicit_times`. In all those cases, `explicit_times` MUST be [].
    - Normalize US clinical sig shorthand for active schedules:
      * QD / once daily / daily -> `doses_per_day: 1`, `timing_periods: ["morning"]` (or `["bedtime"]` if evening/night specified)
      * qAM / every morning -> `doses_per_day: 1`, `timing_periods: ["morning"]`
@@ -65,7 +73,8 @@ Strict rules:
 
 3. Grounding and abstention:
    - `source_quote` MUST copy the exact supporting line or phrase verbatim from the document.
-   - NEVER guess missing, blurry, cropped, or unreadable fields: set `dosage: null` (if unreadable), `document_date: null` (if not printed), `effective_date: null` (if not stated), `hold_until_or_condition: null` (if not stated), `reported_time: null` (if not a past reported event).
+   - Populate `effective_date` ONLY when a per-medication start, stop, or hold effective date is explicitly stated for that medication entry (e.g., "starting 11/29/2026", "as of 11/24/2026"). NEVER copy `document_date` into `effective_date` on ordinary prescriptions or continued medications.
+   - NEVER guess missing, blurry, cropped, or unreadable fields: set `dosage: null` (if unreadable or ambiguous like "20 mg or 40 mg"), `document_date: null` (if not printed), `effective_date: null` (if not stated on that entry), `hold_until_or_condition: null` (if not stated), `reported_time: null` (if not a past reported event).
    - For non-medical photos (receipts, blank pages, unrelated objects): set `document_type: "non_medical"`, `document_date: null`, `medications: []`, empty `clinical_summary` (`diagnoses: []`, `vitals: {}`, `follow_ups: []`, `doctor_instructions: null`), a `non_medical_image` safety flag, and a calm `elderly_summary` explaining that this does not appear to be medical paperwork.
 
 4. Plain-language summary (`elderly_summary`):

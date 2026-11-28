@@ -13,7 +13,7 @@
       "with_food": "with_meal",
       "duration_days": null,
       "proposed_action": "create_reminder",
-      "effective_date": "2026-11-24",
+      "effective_date": null,
       "hold_until_or_condition": null,
       "reported_time": null,
       "source_quote": "CONTINUE: Metoprolol Succinate ER 25 mg — 1 tab PO daily with food (do not crush).",

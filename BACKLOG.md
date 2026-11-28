@@ -36,12 +36,12 @@
 ---
 
 ## Phase 2 — Quick 20-Case Baseline Before Bulk Data Generation (~45 min)
-- [ ] Implement `ml/modal_common.py` (Modal App, Halo training image, vLLM inference image, shared Volumes for datasets and checkpoints).
-- [ ] Implement `ml/eval/run_eval.py` and `ml/eval/metrics.py` using `ml/rewards.py` (supporting both image input and text-only transcription diagnostic mode).
-- [ ] Author a compact **20-case seed baseline** (`data/scripts/build_seed_baseline.py`) covering US printed prescriptions (both explicit-time and sig-shorthand), discharge summaries, past-tense caregiver notes, uncertain caregiver notes, PRN, permanently discontinued meds, temporary holds (`mark_held` with effective dates/resume conditions), blurry/cropped lines, multi-med pages, and non-medical images.
-- [ ] Run untouched base `Qwen/Qwen3.5-4B` over the 20-case seed set on Modal and log real failure modes to `ml/eval/reports/baseline_20.md` to guide targeted v1 data generation.
+- [x] Implement `ml/modal_common.py` (Modal App, Halo training image, vLLM inference image, shared Volumes for datasets and checkpoints).
+- [x] Implement `ml/eval/run_eval.py` and `ml/eval/metrics.py` using `ml/rewards.py` (supporting both image input and text-only transcription diagnostic mode).
+- [x] Author a compact **20-case seed baseline** (`data/scripts/build_seed_baseline.py`) covering US printed prescriptions (both explicit-time and sig-shorthand), discharge summaries, past-tense caregiver notes, uncertain caregiver notes, PRN, permanently discontinued meds, temporary holds (`mark_held` with effective dates/resume conditions), blurry/cropped lines, multi-med pages, and non-medical images.
+- [x] Run untouched base `Qwen/Qwen3.5-4B` over the 20-case seed set on Modal and log real failure modes to `ml/eval/reports/baseline_20.md` to guide targeted v1 data generation.
 
-**DoD:** Concrete baseline errors measured on untouched `Qwen/Qwen3.5-4B` before generating bulk training data.
+**DoD:** Concrete baseline errors measured on untouched `Qwen/Qwen3.5-4B` before generating bulk training data. *(Complete — Mean Reward 0.933, Safety Abstention P/R 80.0%/80.0%, False Reminder Rate 4.8% / Ineligible Leak 4.5%, glare-occluded insulin leaked into `create_reminder`, PRN over-abstention on Ondansetron, mixed caregiver `reported_time`→`explicit_times` & `effective_date` leak, non-medical `document_date` not null.)*
 
 ---
 

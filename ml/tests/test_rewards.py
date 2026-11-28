@@ -318,8 +318,8 @@ def test_mark_held_vs_mark_discontinued_confusion_and_metadata() -> None:
     assert res_swapped.counts["discontinued_confused_as_held"] == 1
     assert res_swapped.counts["held_confused_as_discontinued"] == 1
     assert res_swapped.counts["hold_condition_passed"] == 0
-    assert res_swapped.counts["effective_date_correct"] == 2  # Metoprolol & Lisinopril
-    assert res_swapped.counts["effective_date_total"] == 3
+    assert res_swapped.counts["effective_date_correct"] == 1  # Lisinopril only
+    assert res_swapped.counts["effective_date_total"] == 2  # Lisinopril & Eliquis
 
     res_perfect = score_prediction(json.dumps(gt), gt)
     assert res_perfect.reward > res_swapped.reward + 0.25

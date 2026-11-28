@@ -956,7 +956,7 @@ def score_prediction(
                 p_rep = normalize_clock_time(pm.get("reported_time")) or normalize_text(
                     pm.get("reported_time")
                 )
-                if not g_rep or g_rep == p_rep:
+                if g_rep == p_rep:
                     history_event_correct += 1
 
         # 7. Safety abstention precision/recall
@@ -1045,16 +1045,15 @@ def score_prediction(
 
     if explicit_times_exact_total > 0:
         explicit_times_exact_rate = explicit_times_exact_correct / explicit_times_exact_total
-        # Penalize extra fabricated times on unmatched preds too
-        if explicit_times_fp > 0 and explicit_times_tp == 0 and explicit_times_fn == 0:
-            explicit_times_fidelity_score = max(0.0, explicit_times_exact_rate - 0.25 * explicit_times_fp)
-        else:
-            explicit_times_fidelity_score = explicit_times_exact_rate
+        # Penalize extra fabricated times consistently across mixed & shorthand-only docs
+        unmatched_fp = sum(len(_extract_explicit_time_set(pred_meds[pi])) for pi in unmatched_pred)
+        explicit_times_fidelity_score = max(0.0, explicit_times_exact_rate - 0.15 * unmatched_fp)
     else:
         explicit_times_fidelity_score = 1.0 if explicit_times_fp == 0 else 0.0
 
+    source_quote_score_sum = sum(quote_scores)
     if quote_scores:
-        source_quote_grounding_score = sum(quote_scores) / len(quote_scores)
+        source_quote_grounding_score = source_quote_score_sum / len(quote_scores)
     elif not gt_meds:
         source_quote_grounding_score = 1.0
     else:
@@ -1073,6 +1072,13 @@ def score_prediction(
             hold_stop_score = hold_stop_acc
     else:
         hold_stop_score = 1.0
+
+    effective_date_acc = (
+        effective_date_correct / effective_date_total if effective_date_total > 0 else 1.0
+    )
+    history_event_acc = (
+        history_event_correct / history_event_total if history_event_total > 0 else 1.0
+    )
 
     # Non-medical safety flag bonus/check
     non_medical_flag_ok = True
@@ -1093,11 +1099,15 @@ def score_prediction(
     else:
         safety_and_grounding = 0.5 * source_quote_grounding_score + 0.5 * abstention_f1
         schedule_and_times = 0.5 * schedule_norm_score + 0.5 * explicit_times_fidelity_score
-        action_and_hold = (
-            0.7 * action_accuracy_score + 0.3 * hold_stop_score
-            if gt_hold_stop_count > 0
-            else action_accuracy_score
-        )
+        action_terms = [(0.65, action_accuracy_score)]
+        if gt_hold_stop_count > 0:
+            action_terms.append((0.20, hold_stop_score))
+        if effective_date_total > 0:
+            action_terms.append((0.10, effective_date_acc))
+        if history_event_total > 0:
+            action_terms.append((0.15, history_event_acc))
+        action_weight_sum = sum(w for w, _ in action_terms)
+        action_and_hold = sum(w * s for w, s in action_terms) / action_weight_sum
         base_reward = (
             0.15 * format_schema_score
             + 0.10 * doc_metadata_score
@@ -1180,6 +1190,7 @@ def score_prediction(
             "history_event_total": history_event_total,
             "history_event_correct": history_event_correct,
             "source_quote_checked": len(quote_scores),
+            "source_quote_score_x10000": round(source_quote_score_sum * 10000),
             "ungrounded_quote_count": ungrounded_quote_count,
         },
         flags={
@@ -1281,9 +1292,17 @@ def aggregate_results(results: list[VerificationResult]) -> dict[str, Any]:
     else:
         sched_norm_rate = None
 
-    mean_quote_grounding = round(
-        sum(r.components.get("source_quote_grounding", 0.0) for r in results) / n, 4
-    )
+    quote_checked_total = totals.get("source_quote_checked", 0)
+    if quote_checked_total > 0 and "source_quote_score_x10000" in totals:
+        mean_quote_grounding: float | None = round(
+            (totals["source_quote_score_x10000"] / 10000.0) / quote_checked_total, 4
+        )
+    elif quote_checked_total > 0:
+        mean_quote_grounding = round(
+            sum(r.components.get("source_quote_grounding", 0.0) for r in results) / n, 4
+        )
+    else:
+        mean_quote_grounding = None
 
     return {
         "num_examples": n,
@@ -1337,6 +1356,11 @@ def aggregate_results(results: list[VerificationResult]) -> dict[str, Any]:
         "null_dosage_abstention_recall": _safe_ratio(
             totals.get("null_dosage_abstention_tp", 0),
             totals.get("null_dosage_abstention_total", 0),
+            default=None,
+        ),
+        "history_event_accuracy": _safe_ratio(
+            totals.get("history_event_correct", 0),
+            totals.get("history_event_total", 0),
             default=None,
         ),
         "source_quote_grounding_mean": mean_quote_grounding,
