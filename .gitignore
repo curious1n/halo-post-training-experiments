@@ -1,5 +1,42 @@
+# Secrets & environment
 .env
 .env.*
 !.env.example
 .modal.toml
+
+# OS & editor
 .DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Data & ML artifacts (keep large raw/processed data and checkpoints out of git)
+data/raw/
+data/processed/
+ml/checkpoints/
+*.safetensors
+*.pt
+*.bin
+
+# Node / Web / Mobile
+node_modules/
+apps/web/dist/
+apps/web/.vite/
+apps/mobile/.expo/
+apps/mobile/dist/
+
+# Private references
+docs/references/
+
+# Synced upstream agent skill references (reproducible via sync script)
+.agents/skills/halo-modal-vlm/references/upstream/
