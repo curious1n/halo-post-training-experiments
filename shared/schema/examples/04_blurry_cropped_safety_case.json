@@ -1,0 +1,62 @@
+{
+  "document_type": "prescription",
+  "document_date": null,
+  "medications": [
+    {
+      "name": "Amlodipine",
+      "generic_name": "amlodipine besylate",
+      "dosage": "5 mg",
+      "frequency_raw": "1 tab PO daily",
+      "doses_per_day": 1,
+      "timing_periods": ["morning"],
+      "explicit_times": [],
+      "with_food": null,
+      "duration_days": null,
+      "proposed_action": "create_reminder",
+      "effective_date": null,
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "1. Amlodipine 5 mg — Take 1 tab PO daily",
+      "warnings": [
+        "Stand up slowly if you feel lightheaded."
+      ],
+      "confidence": 0.94,
+      "needs_verification": false
+    },
+    {
+      "name": "Warfarin",
+      "generic_name": "warfarin sodium",
+      "dosage": null,
+      "frequency_raw": "1 tab PO every evening",
+      "doses_per_day": null,
+      "timing_periods": [],
+      "explicit_times": [],
+      "with_food": null,
+      "duration_days": null,
+      "proposed_action": "needs_review",
+      "effective_date": null,
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "2. Warfarin [blurred/cropped strength] — Take 1 tab PO every evening",
+      "warnings": [
+        "Strength is blurry/cropped on this photo. Never guess a warfarin dose; confirm on the pill bottle or with your pharmacist."
+      ],
+      "confidence": 0.35,
+      "needs_verification": true
+    }
+  ],
+  "clinical_summary": {
+    "diagnoses": [],
+    "vitals": {},
+    "follow_ups": [],
+    "doctor_instructions": null
+  },
+  "elderly_summary": "This photo clearly shows one 5 mg Amlodipine tablet once a day. However, the dose for Warfarin is too blurry or cut off to read safely. Please do not guess your Warfarin dose—take a clearer photo or ask your caregiver or pharmacist to check the exact strength on the bottle before setting a reminder.",
+  "safety_flags": [
+    {
+      "severity": "critical",
+      "code": "unreadable_or_cropped_dose",
+      "message": "The dosage for Warfarin is unreadable or cropped in this image. Confirm the exact strength on the prescription bottle or with a pharmacist before taking or scheduling it."
+    }
+  ]
+}

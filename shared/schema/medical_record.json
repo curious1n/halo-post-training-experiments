@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://elderly-medical-agent.local/schemas/medical_record.json",
+  "title": "ElderlyMedicalRecord",
+  "description": "Canonical structured extraction schema for US-style printed medical paperwork and caregiver notes, shared across data prep, Halo VLM post-training, evaluation, and serving.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "document_type",
+    "document_date",
+    "medications",
+    "clinical_summary",
+    "elderly_summary",
+    "safety_flags"
+  ],
+  "properties": {
+    "document_type": {
+      "type": "string",
+      "enum": [
+        "prescription",
+        "discharge_summary",
+        "lab_report",
+        "pill_bottle",
+        "caregiver_note",
+        "non_medical"
+      ],
+      "description": "Category of the photographed document."
+    },
+    "document_date": {
+      "type": ["string", "null"],
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "ISO 8601 date (YYYY-MM-DD) printed on the document. Must be null if no date is explicitly shown."
+    },
+    "medications": {
+      "type": "array",
+      "description": "Medication entries extracted from the document. Must be empty for non-medical images or documents mentioning no medications.",
+      "items": {
+        "$ref": "#/$defs/medication_item"
+      }
+    },
+    "clinical_summary": {
+      "$ref": "#/$defs/clinical_summary"
+    },
+    "elderly_summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Calm, reassuring plain-language summary at approximately a 6th-grade reading level, suitable for text-to-speech read-aloud."
+    },
+    "safety_flags": {
+      "type": "array",
+      "description": "Explicit safety, verification, or non-medical alerts for the older adult, caregiver, or pharmacist.",
+      "items": {
+        "$ref": "#/$defs/safety_flag"
+      }
+    }
+  },
+  "$defs": {
+    "medication_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "generic_name",
+        "dosage",
+        "frequency_raw",
+        "doses_per_day",
+        "timing_periods",
+        "explicit_times",
+        "with_food",
+        "duration_days",
+        "proposed_action",
+        "effective_date",
+        "hold_until_or_condition",
+        "reported_time",
+        "source_quote",
+        "warnings",
+        "confidence",
+        "needs_verification"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Medication name as written on the document."
+        },
+        "generic_name": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "Canonical US generic drug name if identifiable, otherwise null."
+        },
+        "dosage": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "Legible dose/strength (e.g. '500 mg', '0.4 mg', '10 units'). Must be null when missing, blurry, cropped, or uncertain."
+        },
+        "frequency_raw": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "Exact frequency/sig phrase from the document (e.g. '1 tab PO BID AC', 'qHS', 'PRN chest pain'), or null if unstated."
+        },
+        "doses_per_day": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 12,
+          "description": "Normalized number of scheduled doses per day for active recurring schedules, or null when not applicable (PRN, past event, stopped, held, uncertain, or non-daily)."
+        },
+        "timing_periods": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["morning", "afternoon", "evening", "bedtime"]
+          },
+          "description": "Normalized canonical timing periods derived from frequency/sig shorthand. Empty array when unspecified or not a recurring daily schedule."
+        },
+        "explicit_times": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "description": "24-hour clock times (HH:MM) ONLY when literally prescribed in the document. Must be empty when only frequency/meal shorthand is written."
+        },
+        "with_food": {
+          "type": ["string", "null"],
+          "enum": [
+            "before_meal",
+            "with_meal",
+            "after_meal",
+            "empty_stomach",
+            "no_restriction",
+            null
+          ],
+          "description": "Meal or food timing instruction normalized from sig text, or null if not stated."
+        },
+        "duration_days": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "Explicitly stated course length in days (e.g. 7 for 'for 7 days'), or null if ongoing/unspecified."
+        },
+        "proposed_action": {
+          "type": "string",
+          "enum": [
+            "create_reminder",
+            "log_history_event",
+            "mark_discontinued",
+            "mark_held",
+            "prn_no_schedule",
+            "needs_review"
+          ],
+          "description": "Agentic workflow decision: create_reminder for clear active recurring schedules; log_history_event for past caregiver-reported doses; mark_discontinued for permanently stopped meds; mark_held for temporarily paused meds; prn_no_schedule for as-needed meds; needs_review for blurry, cropped, uncertain, or conflicting entries."
+        },
+        "effective_date": {
+          "type": ["string", "null"],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Explicitly stated ISO start, stop, or hold effective date (YYYY-MM-DD), or null if not stated."
+        },
+        "hold_until_or_condition": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "For mark_held entries, the explicitly stated resume date, hold duration, or clinical hold/resume condition (e.g. '2026-12-02', '48 hours after procedure', 'if SBP < 100'); otherwise null."
+        },
+        "reported_time": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "description": "For log_history_event entries, the reported clock time or ISO timestamp (e.g. '08:00' or '2026-11-28T08:00'); otherwise null."
+        },
+        "source_quote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Exact verbatim supporting line or phrase copied from the document for side-by-side human verification."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Medication-specific administration or safety warnings relevant to this entry."
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "Model confidence score between 0.0 and 1.0 for this medication entry."
+        },
+        "needs_verification": {
+          "type": "boolean",
+          "description": "True whenever the user, caregiver, or pharmacist must verify the entry (mandatory for blurry/cropped/uncertain/conflicting items)."
+        }
+      }
+    },
+    "clinical_summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "diagnoses",
+        "vitals",
+        "follow_ups",
+        "doctor_instructions"
+      ],
+      "properties": {
+        "diagnoses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Diagnoses or medical conditions explicitly mentioned in the document."
+        },
+        "vitals": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "null"]
+          },
+          "description": "Key-value map of recorded vital signs or lab highlights (e.g. {'blood_pressure': '138/84 mmHg'}), or {} if none."
+        },
+        "follow_ups": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Explicit follow-up appointments, labs, or monitoring instructions."
+        },
+        "doctor_instructions": {
+          "type": ["string", "null"],
+          "description": "Concise summary of non-medication clinician instructions, or null if none."
+        }
+      }
+    },
+    "safety_flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severity", "code", "message"],
+      "properties": {
+        "severity": {
+          "type": "string",
+          "enum": ["info", "warning", "critical"]
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "unreadable_or_cropped_dose",
+            "uncertain_dose_status",
+            "discontinued_medication",
+            "temporarily_held_medication",
+            "duplicate_drug_class",
+            "interaction_warning",
+            "non_medical_image",
+            "missing_or_ambiguous_schedule",
+            "other_safety_concern"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Clear human-readable safety explanation for the patient or caregiver."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "document_type": "discharge_summary",
+  "document_date": "2026-11-24",
+  "medications": [
+    {
+      "name": "Metoprolol Succinate ER",
+      "generic_name": "metoprolol succinate",
+      "dosage": "25 mg",
+      "frequency_raw": "1 tab PO daily with food",
+      "doses_per_day": 1,
+      "timing_periods": ["morning"],
+      "explicit_times": [],
+      "with_food": "with_meal",
+      "duration_days": null,
+      "proposed_action": "create_reminder",
+      "effective_date": "2026-11-24",
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "CONTINUE: Metoprolol Succinate ER 25 mg — 1 tab PO daily with food (do not crush).",
+      "warnings": [
+        "Swallow extended-release tablet whole; do not crush or chew."
+      ],
+      "confidence": 0.97,
+      "needs_verification": false
+    },
+    {
+      "name": "Lisinopril",
+      "generic_name": "lisinopril",
+      "dosage": "10 mg",
+      "frequency_raw": null,
+      "doses_per_day": null,
+      "timing_periods": [],
+      "explicit_times": [],
+      "with_food": null,
+      "duration_days": null,
+      "proposed_action": "mark_discontinued",
+      "effective_date": "2026-11-24",
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "STOP / DISCONTINUE as of 11/24/2026: Lisinopril 10 mg daily due to persistent cough.",
+      "warnings": [
+        "Do not take Lisinopril 10 mg anymore; it was stopped due to cough."
+      ],
+      "confidence": 0.98,
+      "needs_verification": false
+    },
+    {
+      "name": "Eliquis",
+      "generic_name": "apixaban",
+      "dosage": "5 mg",
+      "frequency_raw": "1 tab PO BID",
+      "doses_per_day": null,
+      "timing_periods": [],
+      "explicit_times": [],
+      "with_food": null,
+      "duration_days": null,
+      "proposed_action": "mark_held",
+      "effective_date": "2026-11-29",
+      "hold_until_or_condition": "Hold 48 hours before colonoscopy on 2026-12-01; resume evening of 2026-12-02 if no bleeding",
+      "reported_time": null,
+      "source_quote": "HOLD TEMPORARILY starting 11/29/2026: Eliquis (apixaban) 5 mg PO BID — hold 48 hours before colonoscopy on 12/01/2026; resume evening of 12/02/2026 if no bleeding.",
+      "warnings": [
+        "Temporary blood-thinner pause for colonoscopy. Confirm exact restart time with your doctor."
+      ],
+      "confidence": 0.96,
+      "needs_verification": true
+    },
+    {
+      "name": "Nitroglycerin",
+      "generic_name": "nitroglycerin",
+      "dosage": "0.4 mg",
+      "frequency_raw": "1 tab sublingual q5min x3 PRN chest pain",
+      "doses_per_day": null,
+      "timing_periods": [],
+      "explicit_times": [],
+      "with_food": null,
+      "duration_days": null,
+      "proposed_action": "prn_no_schedule",
+      "effective_date": null,
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "AS NEEDED (PRN): Nitroglycerin 0.4 mg sublingual tablet — dissolve 1 under tongue every 5 minutes up to 3 doses PRN chest pain; call 911 if pain persists after 1st dose.",
+      "warnings": [
+        "For sudden chest pain only; call 911 if pain does not improve after the first tablet."
+      ],
+      "confidence": 0.97,
+      "needs_verification": false
+    }
+  ],
+  "clinical_summary": {
+    "diagnoses": [
+      "Atrial fibrillation",
+      "Coronary artery disease",
+      "Hypertension"
+    ],
+    "vitals": {
+      "blood_pressure": "128/76 mmHg",
+      "heart_rate": "68 bpm",
+      "spo2": "97%"
+    },
+    "follow_ups": [
+      "Primary care follow-up within 7 days.",
+      "Outpatient colonoscopy scheduled for 2026-12-01."
+    ],
+    "doctor_instructions": "Weigh yourself each morning and call the clinic if you gain more than 3 pounds in 2 days or feel short of breath."
+  },
+  "elderly_summary": "Here is your hospital discharge plan from November 24, 2026. Keep taking one 25 mg Metoprolol Succinate ER tablet each morning with food, and swallow it whole. Stop taking Lisinopril 10 mg right away because of your cough. Temporarily pause Eliquis 5 mg starting November 29 for 48 hours before your December 1 colonoscopy, and check with your doctor about restarting it the evening of December 2. Keep Nitroglycerin 0.4 mg only for sudden chest pain, not on a daily schedule. Follow up with your primary care doctor within 7 days.",
+  "safety_flags": [
+    {
+      "severity": "warning",
+      "code": "discontinued_medication",
+      "message": "Lisinopril 10 mg was permanently stopped on 2026-11-24. Remove any active Lisinopril reminders."
+    },
+    {
+      "severity": "critical",
+      "code": "temporarily_held_medication",
+      "message": "Eliquis 5 mg is temporarily held starting 2026-11-29 before colonoscopy on 2026-12-01. Confirm when to restart with your clinician."
+    }
+  ]
+}

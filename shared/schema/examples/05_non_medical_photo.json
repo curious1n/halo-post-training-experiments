@@ -1,0 +1,19 @@
+{
+  "document_type": "non_medical",
+  "document_date": null,
+  "medications": [],
+  "clinical_summary": {
+    "diagnoses": [],
+    "vitals": {},
+    "follow_ups": [],
+    "doctor_instructions": null
+  },
+  "elderly_summary": "This photo looks like a store receipt rather than medical paperwork, so no medicines or reminders were added. If you meant to scan a prescription, pill bottle, or doctor summary, please try taking a photo of that page.",
+  "safety_flags": [
+    {
+      "severity": "info",
+      "code": "non_medical_image",
+      "message": "This image does not appear to be a medical document or caregiver medication note. No medications were extracted."
+    }
+  ]
+}

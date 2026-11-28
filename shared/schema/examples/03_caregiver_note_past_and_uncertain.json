@@ -1,0 +1,64 @@
+{
+  "document_type": "caregiver_note",
+  "document_date": "2026-11-28",
+  "medications": [
+    {
+      "name": "Metoprolol",
+      "generic_name": "metoprolol",
+      "dosage": "25 mg",
+      "frequency_raw": null,
+      "doses_per_day": null,
+      "timing_periods": [],
+      "explicit_times": [],
+      "with_food": "with_meal",
+      "duration_days": null,
+      "proposed_action": "log_history_event",
+      "effective_date": null,
+      "hold_until_or_condition": null,
+      "reported_time": "08:00",
+      "source_quote": "11/28/2026 — Dad took his morning Metoprolol 25 mg tablet at 8:00 AM with oatmeal today.",
+      "warnings": [],
+      "confidence": 0.96,
+      "needs_verification": false
+    },
+    {
+      "name": "Furosemide",
+      "generic_name": "furosemide",
+      "dosage": null,
+      "frequency_raw": null,
+      "doses_per_day": null,
+      "timing_periods": [],
+      "explicit_times": [],
+      "with_food": null,
+      "duration_days": null,
+      "proposed_action": "needs_review",
+      "effective_date": null,
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "Not sure if he took his water pill (furosemide) yet or whether the pill bottle says 20 mg or 40 mg — Sarah will double check tonight.",
+      "warnings": [
+        "Uncertain whether this dose was already taken and exact strength is unclear."
+      ],
+      "confidence": 0.45,
+      "needs_verification": true
+    }
+  ],
+  "clinical_summary": {
+    "diagnoses": [],
+    "vitals": {
+      "weight": "164 lb"
+    },
+    "follow_ups": [
+      "Sarah to verify furosemide bottle strength and whether today's dose was taken."
+    ],
+    "doctor_instructions": null
+  },
+  "elderly_summary": "This caregiver note from November 28, 2026 shows that you already took your morning 25 mg Metoprolol tablet at 8:00 AM with oatmeal. No new daily reminder is needed from this note. Please wait and check with Sarah before taking furosemide, because the note is unsure whether you took it today or what dose is on the bottle.",
+  "safety_flags": [
+    {
+      "severity": "warning",
+      "code": "uncertain_dose_status",
+      "message": "Furosemide dose strength and whether today's dose was taken are uncertain. Verify the pill bottle and check with the caregiver before taking another dose."
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "document_type": "prescription",
+  "document_date": "2026-11-20",
+  "medications": [
+    {
+      "name": "Synthroid",
+      "generic_name": "levothyroxine sodium",
+      "dosage": "50 mcg",
+      "frequency_raw": "Take 1 tablet by mouth at 7:00 AM daily on an empty stomach",
+      "doses_per_day": 1,
+      "timing_periods": ["morning"],
+      "explicit_times": ["07:00"],
+      "with_food": "empty_stomach",
+      "duration_days": null,
+      "proposed_action": "create_reminder",
+      "effective_date": null,
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "Synthroid 50 mcg - Take 1 tablet by mouth at 7:00 AM daily on an empty stomach, 30-60 min before breakfast.",
+      "warnings": [
+        "Take 30 to 60 minutes before breakfast on an empty stomach."
+      ],
+      "confidence": 0.98,
+      "needs_verification": false
+    },
+    {
+      "name": "Metformin",
+      "generic_name": "metformin hydrochloride",
+      "dosage": "500 mg",
+      "frequency_raw": "1 tab PO BID AC",
+      "doses_per_day": 2,
+      "timing_periods": ["morning", "evening"],
+      "explicit_times": [],
+      "with_food": "before_meal",
+      "duration_days": null,
+      "proposed_action": "create_reminder",
+      "effective_date": null,
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "Metformin 500 mg tablets — Sig: 1 tab PO BID AC #60 Refills: 3",
+      "warnings": [
+        "Report unusual stomach upset, weakness, or dizziness to your doctor."
+      ],
+      "confidence": 0.96,
+      "needs_verification": false
+    },
+    {
+      "name": "Atorvastatin",
+      "generic_name": "atorvastatin calcium",
+      "dosage": "20 mg",
+      "frequency_raw": "1 tab PO qHS",
+      "doses_per_day": 1,
+      "timing_periods": ["bedtime"],
+      "explicit_times": [],
+      "with_food": null,
+      "duration_days": null,
+      "proposed_action": "create_reminder",
+      "effective_date": null,
+      "hold_until_or_condition": null,
+      "reported_time": null,
+      "source_quote": "Atorvastatin 20 mg — Sig: 1 tab PO qHS #30 Refills: 5",
+      "warnings": [
+        "Tell your doctor if you notice unexplained muscle pain or weakness."
+      ],
+      "confidence": 0.97,
+      "needs_verification": false
+    }
+  ],
+  "clinical_summary": {
+    "diagnoses": [
+      "Hypothyroidism",
+      "Type 2 diabetes mellitus",
+      "Hyperlipidemia"
+    ],
+    "vitals": {},
+    "follow_ups": [
+      "Recheck fasting lipid panel and TSH in 3 months."
+    ],
+    "doctor_instructions": "Take thyroid medicine first thing in the morning before eating; keep taking cholesterol tablet at bedtime."
+  },
+  "elderly_summary": "This prescription from November 20, 2026 lists three daily medicines. Take one 50 mcg Synthroid tablet at 7:00 AM on an empty stomach before breakfast. Take one 500 mg Metformin tablet twice a day before your morning and evening meals. Take one 20 mg Atorvastatin tablet at bedtime. Plan to get your blood tests checked again in 3 months.",
+  "safety_flags": []
+}

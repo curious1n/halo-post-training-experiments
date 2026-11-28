@@ -21,17 +21,17 @@
 ---
 
 ## Phase 1 — Canonical Schema, Prompt & Deterministic Verifier (~45 min)
-- [ ] Author `shared/schema/medical_record.json` (JSON Schema covering `document_type` including `caregiver_note`, `document_date`, `medications[]` with `proposed_action` [`create_reminder | log_history_event | mark_discontinued | mark_held | prn_no_schedule | needs_review`], `doses_per_day`, `timing_periods[]`, `explicit_times[]`, `with_food`, `effective_date`, `hold_until_or_condition`, `reported_time`, and `source_quote`, plus `clinical_summary`, `elderly_summary`, and `safety_flags[]`).
-- [ ] Create 5 valid golden sample payloads under `shared/schema/examples/` (US prescription mixing explicit clock time + sig shorthand, discharge summary with discontinued + temporarily held + PRN meds, caregiver daily note with past dose + uncertain entry, blurry/cropped safety case, non-medical photo).
-- [ ] Author `shared/prompts/extract_v1.txt` (shared across data prep, Halo training, eval, and serving) enforcing `proposed_action` judgment (distinguishing `mark_discontinued` vs. `mark_held`), strict `explicit_times[]` extraction (only literally prescribed clock times), `source_quote` grounding, and `null` abstention on missing/occluded fields and dates.
-- [ ] Implement `ml/rewards.py` with deterministic scoring functions + unit tests:
+- [x] Author `shared/schema/medical_record.json` (JSON Schema covering `document_type` including `caregiver_note`, `document_date`, `medications[]` with `proposed_action` [`create_reminder | log_history_event | mark_discontinued | mark_held | prn_no_schedule | needs_review`], `doses_per_day`, `timing_periods[]`, `explicit_times[]`, `with_food`, `effective_date`, `hold_until_or_condition`, `reported_time`, and `source_quote`, plus `clinical_summary`, `elderly_summary`, and `safety_flags[]`).
+- [x] Create 5 valid golden sample payloads under `shared/schema/examples/` (US prescription mixing explicit clock time + sig shorthand, discharge summary with discontinued + temporarily held + PRN meds, caregiver daily note with past dose + uncertain entry, blurry/cropped safety case, non-medical photo).
+- [x] Author `shared/prompts/extract_v1.txt` (shared across data prep, Halo training, eval, and serving) enforcing `proposed_action` judgment (distinguishing `mark_discontinued` vs. `mark_held`), strict `explicit_times[]` extraction (only literally prescribed clock times), `source_quote` grounding, and `null` abstention on missing/occluded fields and dates.
+- [x] Implement `ml/rewards.py` with deterministic scoring functions + unit tests:
   - JSON parse & schema validation
   - Medication name F1 & dosage exact match (`null` when missing/unreadable)
   - US sig-to-schedule normalization (`doses_per_day`, `timing_periods[]`, `with_food`) + `explicit_times[]` fidelity (penalizing fabricated clock times when only frequency/meal shorthand was written)
   - 1-to-1 matched **Valid Reminder Proposal Recall** (`TP / (TP + FN)` on eligible active instructions), **Prediction-side False Reminder Proposal Rate (`1 - Precision` = `FP / (TP + FP)`)** counting **all unmatched** `create_reminder` proposals as `FP` (invented/hallucinated meds on valid prescriptions or non-medical images, duplicate proposals, and leaked ineligible items) + raw **Unmatched / Invented Reminder Count**, and **Ineligible-Case Leakage Rate** diagnostic (past caregiver events, discontinued, held, PRN, uncertain/cropped lines)
   - `mark_held` vs. `mark_discontinued` accuracy (including `effective_date` / `hold_until_or_condition`), safety abstention precision/recall (`dosage: null` + `proposed_action: "needs_review"` + `needs_verification: true`), and `source_quote` grounding check
 
-**DoD:** Schema validates all golden examples; `ml/rewards.py` unit tests pass.
+**DoD:** Schema validates all golden examples; `ml/rewards.py` unit tests pass. *(Complete)*
 
 ---
 
