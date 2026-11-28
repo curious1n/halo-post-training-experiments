@@ -1,0 +1,79 @@
+# Qwen/Qwen3.5-4B (natively multimodal) — Stage 1 VLM SFT for Elderly Personal Medical Agent
+# Adapted from White Circle Halo's `examples/sft/qwen3_5/qwen3.5-9b-vl-ocr-olmocr.yaml`
+# for single-GPU Modal H100 80GB (`public.ecr.aws/whitecircle/halo:hopper`).
+#
+# Launch on Modal H100:
+#   MODAL_IMAGE_BUILDER_VERSION=2025.06 uv run modal run ml/train.py --config ml/configs/halo_sft_qwen35_4b.yaml --run-name qwen35-4b-sft-v1
+# Smoke test (10 steps):
+#   MODAL_IMAGE_BUILDER_VERSION=2025.06 uv run modal run ml/train.py --config ml/configs/halo_sft_qwen35_4b.yaml --run-name smoke-10 --max-steps 10 --eval-steps 5 --save-steps 10
+
+# --- Model ---
+model_name_or_path: Qwen/Qwen3.5-4B
+attn_implementation: flash_attention_2
+
+# --- Dataset (Modal Volume `elderly-med-datasets` mounted at `/data`) ---
+# Native HF DatasetDict (`train`: 560, `validation`: 63) with `Sequence(Image())` exported by
+# `data/scripts/export_halo_format.py`. Do NOT set `test_size` so Halo preserves the stratified
+# `validation` split as eval and never touches the separate `eval_holdout` directory.
+dataset: /data/v1/halo_sft_hf
+conversation_field: prompt
+images_field: images
+
+# --- Vision & Sequence Budget ---
+# VLM collator never truncates (raises on over-length rows). v1 max estimated tokens = 5,271
+# at <= 1280x1280 images; 8192 gives wide safety headroom and persists pixel bounds on the processor.
+min_pixels: 200704
+max_pixels: 1638400
+max_length: 8192
+
+# --- Training (1x H100 80GB Full Fine-Tune with Halo AdamWBF16 + Liger) ---
+train_on_completions_only: true
+assistant_message_template: "<|im_start|>assistant\n"
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+num_train_epochs: 3.0
+learning_rate: 5.0e-06
+lr_scheduler_type: cosine
+warmup_steps: 15
+weight_decay: 0.01
+max_grad_norm: 1.0
+bf16: true
+use_liger_kernel: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+seed: 42
+
+# --- Output & Evaluation ---
+# Note: `ml/train.py` overrides `output_dir` to fast local NVMe during training, copies the clean
+# final HF SafeTensors + processor export to `/checkpoints/<run_name>`, and commits the Modal Volume.
+output_dir: /tmp/halo_runs/qwen35-4b-sft-v1
+eval_strategy: steps
+eval_steps: 35
+save_strategy: steps
+save_steps: 35
+save_total_limit: 2
+save_only_model: true
+load_best_model_at_end: true
+metric_for_best_model: eval_loss
+greater_is_better: false
+overwrite_output_dir: true
+
+# --- Logging ---
+# Note: `log_decoded_samples` is omitted because Halo skips it on runtime-collated VLM datasets without `input_ids`.
+logging_steps: 1
+logging_first_step: true
+report_to: none
+
+# --- Data (VLM-required invariants) ---
+dataloader_num_workers: 2
+remove_unused_columns: false
+packing: false
+
+# --- Tokens (Qwen3.5 ChatML) ---
+pad_token: <|endoftext|>
+eos_token: <|im_end|>
+
+# --- PEFT ---
+use_peft: false

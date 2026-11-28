@@ -110,19 +110,38 @@ datasets_vol = modal.Volume.from_name(DATASETS_VOLUME_NAME, create_if_missing=Tr
 checkpoints_vol = modal.Volume.from_name(CHECKPOINTS_VOLUME_NAME, create_if_missing=True)
 hf_cache_vol = modal.Volume.from_name(HF_CACHE_VOLUME_NAME, create_if_missing=True)
 
-halo_training_image = (
+_halo_base_image = (
     modal.Image.from_registry(
         HALO_HOPPER_IMAGE_URI,
         setup_dockerfile_commands=["ENTRYPOINT []"],
     )
     .env(COMMON_ENV_VARS)
-    .add_local_python_source("ml")
-    .add_local_dir(REPO_ROOT / "shared", remote_path="/root/shared")
 )
 
 # Transformers + PEFT + FLA + FA2/FA3 inference image reusing the exact verified Hopper stack.
 # Guarantees bit-aligned tokenization, chat template, and Qwen3.5 VLM processor parity with Halo SFT.
-inference_image = halo_training_image
+inference_image = (
+    _halo_base_image
+    .add_local_python_source("ml")
+    .add_local_dir(REPO_ROOT / "shared", remote_path="/root/shared")
+)
+
+# Halo Hopper training image: adds pinned `tilelang` (--no-deps to preserve Halo's pinned PyTorch/FA2/FA3/FLA)
+# so `flash-linear-attention` 0.6.0 uses its TileLang backward backend on H100 SM90 instead of tripping
+# the Triton 3.4–3.7.0 Hopper codegen bug in `chunk_bwd_dqkwg` (fla-org/flash-linear-attention#640).
+halo_training_image = (
+    _halo_base_image
+    .run_commands(
+        "TORCH_VER_BEFORE=$(python -c 'import torch; print(torch.__version__)') && "
+        "pip install --no-deps tilelang==0.1.16 z3-solver==4.15.8.0 cloudpickle==3.1.3 ml-dtypes==0.5.4 && "
+        "python -c \"import os, tilelang, torch, fla; "
+        "assert torch.__version__ == os.environ['TORCH_VER_BEFORE'], "
+        "(torch.__version__, os.environ['TORCH_VER_BEFORE']); "
+        "print('tilelang', tilelang.__version__, 'torch', torch.__version__, 'fla', fla.__version__)\""
+    )
+    .add_local_python_source("ml")
+    .add_local_dir(REPO_ROOT / "shared", remote_path="/root/shared")
+)
 
 # Official White Circle Halo vLLM 0.32.0 image for high-throughput serving & batch enrichment.
 vllm_inference_image = (
