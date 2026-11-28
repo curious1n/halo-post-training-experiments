@@ -1,7 +1,7 @@
 # Project & Backlog Tracker — Elderly Personal Medical Agent
 
-**Target:** 1-day proof of skills for the [White Circle Halo Competition](https://whitecircle.com/halo/competition)  
-**Locked Stack:** `Qwen/Qwen3.5-4B` · White Circle Halo on Modal H100 (`public.ecr.aws/whitecircle/halo:hopper`) · Vite + React + Tailwind  
+**Target:** 1-day proof of skills for the [White Circle Halo Competition](https://whitecircle.com/halo/competition) (**Best use of Modal** track · application link by Nov 30 · submissions Dec 10)  
+**Locked Stack:** `Qwen/Qwen3.5-4B` (single end-to-end VLM) · White Circle Halo on Modal H100 (`public.ecr.aws/whitecircle/halo:hopper`) · Vite + React + Tailwind · US-style printed English (v1)  
 **Reference:** See [docs/DESIGN_AND_DECISIONS.md](docs/DESIGN_AND_DECISIONS.md) for full architecture and rationale.
 
 **Status Legend:** `[ ]` Pending · `[/]` In Progress · `[x]` Done · `[~]` Deferred / Stretch
@@ -10,60 +10,63 @@
 
 ## Phase 0 — Discovery, Environment Verification & Scaffolding (~30 min)
 - [ ] Inspect `whitecircle/halo` repository (`agent-docs/`, `examples/sft/qwen3_5/qwen3.5-9b-vl-ocr-olmocr.yaml`, `examples/sft/qwen3_5/qwen3.5-9b-vl-docvqa.yaml`, `examples/grpo/online/qwen3_5/`) to capture exact Halo YAML schema and dataset format (`messages` + `images_field`).
-- [ ] Inspect `naazimsnh02/medocr-vision-dataset` columns, splits, image resolutions, and sample annotations.
-- [ ] Verify Modal CLI authentication and run a minimal smoke test pulling `public.ecr.aws/whitecircle/halo:hopper` on a Modal H100 (confirm `halo --help`, GPU visibility, and HF token access without printing secrets).
+- [ ] Inspect `naazimsnh02/medocr-vision-dataset` columns, splits, image resolutions, and sample annotations — specifically verifying how many rows are synthetic upstream from `chinmays18/medical-prescription-dataset`.
+- [ ] Download & inspect Synthea 100-patient FHIR sample (filtered for older adults `age >= 65`) for seeding US visit summaries and caregiver notes.
+- [ ] Verify Modal CLI authentication (strictly primary `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`) and run a minimal smoke test pulling `public.ecr.aws/whitecircle/halo:hopper` on a Modal H100 (confirm `halo --help`, GPU visibility, and HF token access without printing secrets).
 - [ ] Decide dataset enrichment engine (external LLM API key if configured vs. Modal-hosted open LLM using existing Modal + HF tokens).
 - [ ] Scaffold monorepo directories (`shared/`, `data/`, `ml/`, `apps/web/`, `apps/mobile/`), `.gitignore` (strictly ignoring `.env`, `data/raw/`, `data/processed/`, `node_modules/`), `.env.example`, and `pyproject.toml`.
 
-**DoD:** Verified Halo container on Modal H100, verified HF dataset schema, clean repo skeleton ready.
+**DoD:** Verified Halo container on Modal H100, verified HF/Synthea schemas, clean repo skeleton ready.
 
 ---
 
-## Phase 1 — Canonical Schema, Prompt & Deterministic Verifier (~30 min)
-- [ ] Author `shared/schema/medical_record.json` (JSON Schema covering `document_type`, `medications[]`, `clinical_summary`, `elderly_summary`, `safety_flags[]`).
-- [ ] Create 3–4 valid golden sample payloads under `shared/schema/examples/` (prescription, discharge summary, blurry/unreadable safety case, non-medical photo).
-- [ ] Author `shared/prompts/extract_v1.txt` (shared across data prep, Halo training, eval, and serving).
+## Phase 1 — Canonical Schema, Prompt & Deterministic Verifier (~45 min)
+- [ ] Author `shared/schema/medical_record.json` (JSON Schema covering `document_type` including `caregiver_note`, `medications[]` with `proposed_action` [`create_reminder | log_history_event | mark_discontinued | prn_no_schedule | needs_review`], `reported_time`, and `source_quote`, plus `clinical_summary`, `elderly_summary`, and `safety_flags[]`).
+- [ ] Create 5 valid golden sample payloads under `shared/schema/examples/` (US prescription, discharge summary with discontinued/PRN meds, caregiver daily note with past dose + uncertain entry, blurry/cropped safety case, non-medical photo).
+- [ ] Author `shared/prompts/extract_v1.txt` (shared across data prep, Halo training, eval, and serving) enforcing `proposed_action` judgment, `source_quote` grounding, and `null` abstention on missing/occluded fields.
 - [ ] Implement `ml/rewards.py` with deterministic scoring functions + unit tests:
   - JSON parse & schema validation
-  - Medication name F1 & dosage exact match
-  - Sig-to-schedule normalization accuracy (`BID`/`TID`/`QHS`/`AC`/`PC` → times + food flags)
-  - Safety abstention precision/recall on occluded/blurred dosages and non-medical inputs
+  - Medication name F1 & dosage exact match (`null` when missing/unreadable)
+  - US sig-to-schedule normalization accuracy (`PO BID AC`, `TID`, `QHS`, `PRN` → times + food flags)
+  - **Valid Reminder Proposal Recall** (`create_reminder` on eligible active instructions) & **False Reminder Proposal Rate** (incorrect `create_reminder` on past caregiver events, stopped meds, PRN, or uncertain/cropped lines)
+  - Safety abstention precision/recall (`dosage: null` + `proposed_action: "needs_review"` + `needs_verification: true`) and `source_quote` grounding check
 
-**DoD:** Schema validates golden examples; `ml/rewards.py` unit tests pass.
-
----
-
-## Phase 2 — Data Pipeline & Modal Volume Upload (~1.5 hrs)
-- [ ] Implement `data/scripts/fetch_openfda.py` to cache geriatric medication reference data (brand/generic mappings, standard dosages, administration rules, warnings) from OpenFDA / RxNorm.
-- [ ] Implement `data/scripts/enrich_medocr.py` to process ~1,800 rows of `naazimsnh02/medocr-vision-dataset` (conditioned on ground-truth annotations + OpenFDA) into canonical JSON targets.
-- [ ] Implement `data/scripts/render_summaries.py` + HTML/CSS templates (`data/templates/`) to render ~350 `starmpcc/Asclepius-Synthetic-Clinical-Notes` discharge/day summaries into camera-augmented PNGs (tilt, warm lighting, shadows, JPEG compression).
-- [ ] Implement `data/scripts/make_safety_slice.py` to create ~250 safety-abstention & edge-case examples (programmatically blurred/cropped dosage regions requiring `dosage: null` + `needs_verification: true`, conflicting drug pairs, and non-medical negative images).
-- [ ] Add ~15 real phone photos of fake handwritten/printed prescriptions & summaries (zero PII) for uncontaminated real-world evaluation.
-- [ ] Implement `data/scripts/export_halo_format.py` to build stratified `train` / `val` / `eval_holdout` splits in Halo's exact VLM format, run automated schema/quality checks, and upload to a Modal Volume.
-
-**DoD:** Clean, validated `train` / `val` / `eval_holdout` splits live on Modal Volume with zero leakage.
+**DoD:** Schema validates all golden examples; `ml/rewards.py` unit tests pass.
 
 ---
 
-## Phase 3 — Baseline Evaluation on Modal (~30 min)
+## Phase 2 — Quick 20-Case Baseline Before Bulk Data Generation (~45 min)
 - [ ] Implement `ml/modal_common.py` (Modal App, Halo training image, vLLM inference image, shared Volumes for datasets and checkpoints).
-- [ ] Implement `ml/eval/run_eval.py` and `ml/eval/metrics.py` using `ml/rewards.py`.
-- [ ] Run untouched base `Qwen/Qwen3.5-4B` over `eval_holdout` (including the real phone-photo slice) on Modal.
-- [ ] Save baseline benchmark metrics and sample failure modes to `ml/eval/reports/baseline.md`.
+- [ ] Implement `ml/eval/run_eval.py` and `ml/eval/metrics.py` using `ml/rewards.py` (supporting both image input and text-only transcription diagnostic mode).
+- [ ] Author a compact **20-case seed baseline** (`data/scripts/build_seed_baseline.py`) covering US printed prescriptions, discharge summaries, past-tense caregiver notes, uncertain caregiver notes, PRN, stopped meds, blurry/cropped lines, multi-med pages, and non-medical images.
+- [ ] Run untouched base `Qwen/Qwen3.5-4B` over the 20-case seed set on Modal and log real failure modes to `ml/eval/reports/baseline_20.md` to guide targeted v1 data generation.
 
-**DoD:** Reproducible baseline numbers logged before any fine-tuning begins.
+**DoD:** Concrete baseline errors measured on untouched `Qwen/Qwen3.5-4B` before generating bulk training data.
 
 ---
 
-## Phase 4 — Post-Training with Halo on Modal (~2 hrs)
+## Phase 3 — Targeted v1 Data Pipeline (~500–800 Rows) & Holdout Baseline (~1.5 hrs)
+- [ ] Implement `data/scripts/fetch_openfda.py` to cache US geriatric medication reference data (brand/generic mappings, standard dosages, administration rules, warnings) from OpenFDA / RxNorm.
+- [ ] Implement `data/scripts/enrich_medocr.py` to process ~200–300 verified rows of `naazimsnh02/medocr-vision-dataset` (conditioned on ground-truth annotations + OpenFDA) into canonical JSON targets with `proposed_action` and `source_quote`.
+- [ ] Implement `data/scripts/render_summaries.py` + HTML/CSS templates (`data/templates/`) to render ~150–250 US visit/discharge summaries & caregiver daily notes (seeded from Synthea older adults + `Asclepius` + `ACI-Bench`) into camera-augmented PNGs (tilt, warm lighting, shadows, JPEG noise), weighted toward failure modes found in Phase 2.
+- [ ] Implement `data/scripts/make_safety_slice.py` to create ~150–250 edge-case & safety-abstention examples (blurred/cropped doses requiring `dosage: null` + `proposed_action: "needs_review"`, discontinued meds, PRN meds, conflicting drug pairs, uncertain caregiver notes, and non-medical negatives).
+- [ ] Create uncontaminated **~60–80 row `eval_holdout`**: ~45–65 independently authored/unseen US fictional patients, layouts, and caregiver notes + **~15 real phone photos** of mock printed/handwritten US paperwork (zero PII) paired with verified ground-truth transcriptions.
+- [ ] Implement `data/scripts/export_halo_format.py` to export stratified `train` / `val` / `eval_holdout` splits (~500–800 train/val v1) in Halo's exact VLM format, run automated schema/quality checks, and upload to Modal Volume.
+- [ ] Run untouched base `Qwen/Qwen3.5-4B` over full `eval_holdout` + the **15-photo diagnostic** (VLM-on-image vs. VLM-on-verified-transcription) and save metrics to `ml/eval/reports/baseline.md`.
+
+**DoD:** Clean, validated ~500–800 row v1 splits live on Modal Volume with zero leakage; full holdout + 15-photo diagnostic baseline recorded.
+
+---
+
+## Phase 4 — Post-Training with Halo on Modal (~1.5–2 hrs)
 - [ ] Create `ml/configs/halo_sft_qwen35_4b.yaml` adapted from Halo's `examples/sft/qwen3_5/qwen3.5-9b-vl-ocr-olmocr.yaml` (single H100 LoRA/full SFT tuned for `Qwen/Qwen3.5-4B`).
 - [ ] Implement `ml/train.py` Modal wrapper invoking `halo launch sft ...` and persisting HF SafeTensors checkpoints to Modal Volume.
 - [ ] Run a 10-step smoke test on Modal H100 to verify loss curve, VLM image batching, memory headroom, and checkpoint export.
-- [ ] Run full Stage 1 Halo SFT training job on Modal H100 (and optionally push adapter/merged model to Hugging Face Hub).
-- [ ] Run `ml/eval/run_eval.py` on the Halo SFT checkpoint and save Base vs. SFT comparison table + qualitative error analysis to `ml/eval/reports/comparison.md`.
-- [~] **Stretch (Stage 2 — Halo Online GRPO / RLVR):** Create `ml/configs/halo_grpo_qwen35_4b.yaml` hooked to `ml/rewards.py`, run short GRPO pass optimizing schema + schedule + blurry-dose abstention, and append GRPO row to `ml/eval/reports/comparison.md`.
+- [ ] Run full Stage 1 Halo SFT training job on Modal H100 over the ~500–800 row v1 dataset (scale dataset only if post-eval shows clear underfitting and schedule allows).
+- [ ] Run `ml/eval/run_eval.py` on the Halo SFT checkpoint (full `eval_holdout` + **15-photo image-vs-transcription diagnostic**) and save Base vs. SFT comparison table + qualitative error analysis (explicitly documenting **at least one real failure alongside successes**) to `ml/eval/reports/comparison.md`.
+- [~] **Stretch (Stage 2 — Halo Online GRPO / RLVR):** Create `ml/configs/halo_grpo_qwen35_4b.yaml` hooked to `ml/rewards.py`, run short GRPO pass optimizing schema + schedule + false-reminder suppression + blurry-dose abstention, and append GRPO row to `ml/eval/reports/comparison.md`.
 
-**DoD:** Fine-tuned `Qwen/Qwen3.5-4B` checkpoint saved on Modal Volume with verified quantitative gains over baseline.
+**DoD:** Fine-tuned `Qwen/Qwen3.5-4B` checkpoint saved on Modal Volume with verified quantitative gains and 15-photo diagnostic logged.
 
 ---
 
@@ -71,31 +74,31 @@
 - [ ] Implement `ml/serve/api.py` (Modal FastAPI + vLLM/Transformers) loading the fine-tuned `Qwen/Qwen3.5-4B` checkpoint from Modal Volume.
 - [ ] Expose `GET /health` and `POST /analyze` (accepts uploaded photo, runs `shared/prompts/extract_v1.txt`, validates JSON output, returns structured record + latency/model metadata).
 - [ ] Add optional `?model=base|finetuned` parameter (or side-by-side compare endpoint) for live judge comparison.
-- [ ] Configure CORS and verify latency & response contract with test prescription/summary images.
+- [ ] Configure CORS and verify latency & response contract with test US prescription, summary, and caregiver-note images.
 
-**DoD:** Live HTTPS Modal endpoint returning schema-valid medical records and reminders from uploaded photos.
+**DoD:** Live HTTPS Modal endpoint returning schema-valid medical records, `proposed_action` judgments, and `source_quote` evidence from uploaded photos.
 
 ---
 
 ## Phase 6 — Elderly-First Web App (Vite + React + Tailwind) (~2.5–3 hrs)
 - [ ] Initialize `apps/web/` (Vite + React + TypeScript + Tailwind CSS, PWA metadata) and generate TypeScript types matching `shared/schema/medical_record.json`.
-- [ ] Build elderly-first UI shell: high-contrast palette, large typography (18–20px+ body with instant `A+` text-size toggle), generous tap targets, clear icons, and persistent **Read Aloud** button (Web Speech API).
-- [ ] Build **Scan & Upload** page: mobile camera capture (`accept="image/*" capture="environment"`), file dropzone, loading state, and 3–4 bundled demo prescriptions/summaries in `apps/web/src/assets/samples/` for 1-click judge testing.
-- [ ] Build **Review & Medical Records** page: plain-language summary card, prominent yellow/red safety verification banners for low-confidence/blurry/conflicting medications, inline editing before saving, and chronological Records list persisted in IndexedDB/localStorage.
-- [ ] Build **Medication Reminders** page: daily pill timeline grouped by Morning / Afternoon / Evening / Bedtime, large "Mark as Taken" buttons, browser Notification scheduling, and one-click `.ics` calendar export.
-- [ ] Build **Model Proof / Benchmark** tab: renders checked-in Base vs. Fine-Tuned metrics and optional live side-by-side Base vs. Fine-Tuned extraction toggle on the current image.
-- [ ] End-to-end test on desktop + mobile viewport against live Modal endpoint (including blurry/non-medical safety cases).
+- [ ] Build elderly-first UI shell centered on 3 primary screens (**Add Photo → Review → Today**) + secondary **Model Proof** tab: high-contrast palette, large typography (18–20px+ body with instant `A+` toggle), generous tap targets, and persistent **Read Aloud** button (Web Speech API).
+- [ ] Build **Add Photo** page: mobile camera capture (`accept="image/*" capture="environment"`), file dropzone, loading state, and 4 bundled US demo images (prescription, discharge summary, caregiver note, blurry safety case) in `apps/web/src/assets/samples/` for 1-click judge testing.
+- [ ] Build **Review** page: **zoomable original photo side-by-side** with editable draft, exact `source_quote` shown beneath each item, clear badges for `proposed_action` (recurring reminder vs. history event vs. discontinued vs. PRN vs. needs review), prominent safety banners, explicit **Confirm to Activate Reminder** gate, and deterministic **duplicate-upload protection** in app storage (IndexedDB/localStorage).
+- [ ] Build **Today** page: active daily pill timeline grouped by Morning / Afternoon / Evening / Bedtime with large "Mark as Taken" buttons, dated **Caregiver & Document History** feed (for `log_history_event` & past records), browser Notification scheduling, and one-click `.ics` calendar export.
+- [ ] Build **Model Proof** tab: renders checked-in Base vs. Fine-Tuned metrics (including Valid Reminder Recall, False Reminder Rate, and 15-photo diagnostic) plus optional live side-by-side Base vs. Fine-Tuned comparison on the current image.
+- [ ] End-to-end test on desktop + mobile viewport against live Modal endpoint (including caregiver notes, re-upload dedup, blurry dose, and non-medical cases).
 
 **DoD:** Working, responsive, elderly-accessible web app connected to live fine-tuned model on Modal.
 
 ---
 
 ## Phase 7 — Packaging, Deployment & Competition Submission (~45 min)
-- [ ] Write root `README.md` (overview, architecture diagram, reproducible Halo + Modal commands, Base vs. Fine-Tuned benchmark table, medical safety disclaimer).
+- [ ] Write root `README.md` (overview, architecture diagram, reproducible Halo + Modal commands, Base vs. Fine-Tuned benchmark table + 15-photo diagnostic, honest failure note, medical safety disclaimer).
 - [ ] Write `docs/ARCHITECTURE.md` and `apps/mobile/README.md` (documenting how the future mobile app reuses `shared/` and Modal `/analyze`).
 - [ ] Deploy web app frontend (static build) and verify live demo URL end-to-end.
-- [ ] Record 60–90s demo video (photo scan → elderly summary + voice readout → reminders + `.ics` → safety flag on blurry dose → Base vs. Fine-tuned benchmark).
-- [ ] Submit Halo Competition application before **November 30**.
+- [ ] Record 60–90s demo video (photo scan → side-by-side review with `source_quote` + confirmation → Today reminders + caregiver history + voice readout + `.ics` → **one real failure alongside successes** → Base vs. Fine-Tuned benchmark).
+- [ ] Submit Halo Competition application (**Best use of Modal** track) with concrete repo/demo link before **November 30** (final submission by **December 10**).
 
 **DoD:** Publicly reviewable repo, deployed demo, benchmark report, and demo recording ready for submission.
 
@@ -104,6 +107,8 @@
 ## Phase 8 — Future Backlog (Post-Competition / Mobile App)
 - [~] Scaffold `apps/mobile/` (Expo / React Native) consuming the same `shared/` schema and Modal `/analyze` API.
 - [~] Native local push notifications with snooze/caregiver escalation when a dose is missed.
+- [~] **India-style & blended document support:** add Indian shorthand (`1-0-1`, `BD/OD/HS`) and evaluate real-world generalization on untouched `ekacare/medical_records_parsing_validation_set` (288 real redacted prescriptions/lab reports) and bilingual handwritten prescriptions.
+- [~] Scale v2 training dataset beyond ~800 rows if error analysis shows data-limited performance.
 - [~] Add "Verify My Pill" camera check using `OUTLAW83/pills_inside_bottles` / C3PI pill datasets.
 - [~] Caregiver sync backend (encrypted cloud records + multi-device reminder status).
 - [~] Explore quantized on-device inference (`Qwen3.5-2B` / `4B` GGUF/MLX/ExecuTorch) for offline privacy.

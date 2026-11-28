@@ -1,23 +1,26 @@
 # Design & Technical Decisions — Elderly Personal Medical Agent (Halo Competition)
 
 **Date:** 2026-11-28  
-**Target Event:** [White Circle Halo Competition](https://whitecircle.com/halo/competition) (applications close Nov 30; competition runs Dec 1–10; Modal is an official partner)  
-**Scope:** 1-day end-to-end proof of skills (fine-tuned small VLM on Modal via Halo + elderly-first web app, architected for a future mobile app).
+**Target Event:** [White Circle Halo Competition](https://whitecircle.com/halo/competition) — targeting **Best use of Modal** track (applications close Nov 30 with a concrete project/training link; competition submissions close Dec 10; prior work allowed)  
+**Scope:** 1-day end-to-end proof of skills (fine-tuned small VLM on Modal via Halo + elderly-first web app for **US-style printed English** medical paperwork, architected for a future mobile app).
 
 ---
 
 ## 1. Problem & Proof-of-Skills Goal
 
-Build a personal medical agent for elderly users that takes photos of **prescriptions, hospital day/discharge summaries, lab reports, and pill-bottle labels** and turns them into:
-1. Structured **medical records** (diagnoses, vitals, follow-ups, medications).
-2. Normalized **medication reminders** (converting medical shorthand like `1 tab PO BID AC` into concrete daily times and food instructions).
-3. **Plain-language elderly summaries** (calm, 6th-grade reading level, paired with voice read-aloud).
-4. **Safety & verification flags** (refusing to guess dosages on blurry/cropped photos and flagging potential conflicts for caregiver/pharmacist review).
+Build a personal medical agent for older adults and caregivers around one core question after a visit: **“What did the paperwork say, and what do I need to remember today?”**
 
-To stand out for the Halo Competition, the deliverable focuses on **verifiable post-training rigor**, not a wrapper demo:
-- Clear task where a small base model underperforms zero-shot.
-- Reproducible post-training run using **White Circle Halo** on **Modal**.
-- Quantitative **Base vs. Fine-Tuned** benchmark table on an uncontaminated holdout set (including real phone photos).
+The app takes photos of **US-style printed prescriptions, hospital day/discharge summaries, lab reports, pill-bottle labels, and caregiver daily notes** and turns them into:
+1. Structured **medical records** (diagnoses, vitals, follow-ups, medications, and caregiver-reported history events).
+2. **Agentic action judgment & normalized reminders** — distinguishing active recurring schedules (`1 tab PO BID AC` → concrete daily times + food instructions) from past caregiver-reported events (*“Dad took his morning tablet at 8 today”*), stopped/discontinued medicines, as-needed (`PRN`) medications, and uncertain/cropped passages. Every extracted item carries its exact `source_quote` and stays a draft until the user confirms.
+3. **Plain-language elderly summaries** (calm, 6th-grade reading level, paired with voice read-aloud).
+4. **Safety & verification flags** (refusing to guess dosages on blurry/cropped photos, leaving uncertain/PRN/stopped items unscheduled, preventing duplicate reminders on re-uploads, and flagging potential conflicts for caregiver/pharmacist review).
+
+To stand out for the Halo Competition (**Best use of Modal**), the deliverable focuses on **verifiable post-training rigor**, not a wrapper demo:
+- Clear agentic decision + extraction task where an untuned 4B base model underperforms zero-shot.
+- Fast failure-driven loop: run a **20-case baseline first** before generating a targeted **~500–800 row v1 dataset**.
+- Reproducible post-training run using **White Circle Halo** on **Modal H100**.
+- Quantitative **Base vs. Fine-Tuned** benchmark table on an uncontaminated holdout set — including a **~15 real phone-photo diagnostic** (VLM-on-image vs. VLM-on-verified-transcription) and an honest breakdown featuring **at least one real failure alongside successes**.
 - Working elderly-first web app calling the live Modal-hosted fine-tuned model.
 
 ---
@@ -26,12 +29,14 @@ To stand out for the Halo Competition, the deliverable focuses on **verifiable p
 
 | Area | Decision | Rationale |
 | :--- | :--- | :--- |
-| **Architecture** | **End-to-end fine-tuned small VLM** (Option A, dropping 2-stage OCR+LLM) | Direct multimodal post-training aligns with Halo's VLM capabilities, simplifies serving to one model, and provides stronger competition signal. |
+| **Architecture** | **Single end-to-end fine-tuned small VLM** (Option A, dropping 2-stage OCR+LLM) | Direct multimodal post-training aligns with Halo's VLM capabilities, simplifies serving to one model, and provides stronger competition signal. On the ~15 real phone photos, we run a lightweight **image vs. verified-transcription diagnostic** to separate visual reading errors from reasoning/judgment errors. |
 | **Base Model** | **`Qwen/Qwen3.5-4B`** | Natively multimodal (unified vision-language pretraining), directly supported by Halo's `qwen3_5` VLM recipes, fits comfortably on 1× Modal H100, and natively served by vLLM. |
+| **Document Domain (v1)** | **US-style printed English** (fictional patients) | Fastest reproducible public dataset path (`Synthea` FHIR older adults + `RxNorm` + US sig shorthand like `PO BID AC`, `qHS`, `TID`, `PRN`) with shareable ground truth. **India-style** (e.g., `1-0-1`, `BD/OD/HS`, EkaCare benchmark) and **blended** formats are explicitly deferred to post-v1. |
+| **Workflow & Dataset Scale** | **20-case baseline first → targeted ~500–800 row v1 dataset** | Running untouched `Qwen/Qwen3.5-4B` on 20 diverse cases first reveals exact failure modes before investing in bulk data generation. Starting with ~500–800 high-signal rows guarantees fast H100 iteration on Day 1 (scaling up later only if needed). |
 | **Training Framework** | **`whitecircle/halo`** on **Modal H100** | Halo ships prebuilt container `public.ecr.aws/whitecircle/halo:hopper` on Amazon Public ECR, usable via `modal.Image.from_registry(...)`. Adapts Halo's official `examples/sft/qwen3_5/qwen3.5-9b-vl-ocr-olmocr.yaml` recipe to `Qwen3.5-4B`. |
-| **Post-Training Stages** | **Stage 1: Halo SFT** (required) → **Stage 2: Halo Online GRPO / RLVR** (stretch if on schedule) | SFT delivers immediate structured extraction & scheduling gains. Reusing the exact same deterministic Python verifier for Halo Online GRPO (`examples/grpo/online/qwen3_5/`) creates a compelling Base → SFT → GRPO progression. |
+| **Post-Training Stages** | **Stage 1: Halo SFT** (required) → **Stage 2: Halo Online GRPO / RLVR** (stretch if on schedule) | SFT delivers immediate structured extraction, `proposed_action` judgment, and scheduling gains. Reusing the exact same deterministic Python verifier (including false-reminder suppression and blurry-dose abstention) for Halo Online GRPO (`examples/grpo/online/qwen3_5/`) creates a compelling Base → SFT → GRPO progression. |
 | **Model Serving** | **Modal** FastAPI + vLLM/Transformers endpoint | Halo outputs standard HF SafeTensors checkpoints. Single API (`POST /analyze`) powers both the web app and future mobile app; supports optional `model=base\|finetuned` toggle for judge comparison. |
-| **Web App Stack** | **Vite + React + TypeScript + Tailwind CSS** | Lightweight, fast to build in 1 day, PWA-friendly, mobile camera capture (`capture="environment"`), local IndexedDB/localStorage persistence (zero DB ops for Day 1), Web Speech API read-aloud, and `.ics` calendar export. |
+| **Web App Stack & UX** | **Vite + React + TypeScript + Tailwind CSS** · 3-screen elderly flow (**Add Photo → Review → Today**) + secondary **Model Proof** tab | Fast to build in 1 day, PWA-friendly, mobile camera capture (`capture="environment"`), zoomable original beside editable draft, explicit **user confirmation gate** before activating reminders, deterministic **duplicate-upload protection** in app code, local IndexedDB/localStorage persistence, Web Speech API read-aloud, and `.ics` calendar export. |
 | **Mobile Path (Later)** | Separate `apps/mobile/` (Expo / React Native) | Reuses `shared/schema/medical_record.json` and the Modal `/analyze` endpoint without duplicating ML/backend logic. |
 | **Secrets & Credentials** | Local `.env` (already contains Modal and Hugging Face tokens) | `.env` must remain gitignored and never printed or committed. |
 
@@ -57,44 +62,55 @@ From `github.com/whitecircle/halo` and White Circle documentation:
 
 ## 4. Research Findings: Training & Evaluation Data
 
-### Existing Hugging Face Datasets Evaluated
+### Existing Public Datasets Evaluated
 - **Vision / Document Datasets:**
-  - [`naazimsnh02/medocr-vision-dataset`](https://huggingface.co/datasets/naazimsnh02/medocr-vision-dataset) (**MIT**, ~2,462 rows, ~512 MB parquet): Scanned and photographed prescriptions, lab reports, and medical forms (handwritten + printed) with structured ground truth. **Selected as primary image backbone.**
-  - [`chinmays18/medical-prescription-dataset`](https://huggingface.co/datasets/chinmays18/medical-prescription-dataset) (1,000 rows, synthetic handwritten prescriptions with structured JSON): Partially overlaps `medocr-vision-dataset`; deduplicate if merged.
-  - [`lance-format/handwriting-ocr`](https://huggingface.co/datasets/lance-format/handwriting-ocr) (derived from *Doctor's Handwritten Prescription BD*): Real messy doctor handwriting; useful as a hard handwriting eval stress test.
-  - [`OUTLAW83/pills_inside_bottles`](https://huggingface.co/datasets/OUTLAW83/pills_inside_bottles) (13,955 top-down pill images, 20 NDC classes): Deferred to Phase 2 mobile app ("verify my pill" feature).
-- **Clinical Text, Simplification & Safety Grounding:**
-  - [`starmpcc/Asclepius-Synthetic-Clinical-Notes`](https://huggingface.co/datasets/starmpcc/Asclepius-Synthetic-Clinical-Notes): Synthetic hospital discharge summaries & courses; used to render realistic day/discharge summary images.
-  - [`mitclinicalml/clinical-ie`](https://huggingface.co/datasets/mitclinicalml/clinical-ie): Clinical IE for medication status, dosages, and adverse events.
+  - [`naazimsnh02/medocr-vision-dataset`](https://huggingface.co/datasets/naazimsnh02/medocr-vision-dataset) (**MIT**, ~2,462 rows, ~512 MB parquet): Medical forms, lab reports, and prescriptions with structured ground truth. **Caveat to verify in Phase 0:** its dataset card traces 1,000 prescription images upstream to `chinmays18/medical-prescription-dataset`, whose generation script creates them **synthetically** — useful for training and pipeline testing, but synthetic holdout accuracy must **not** be presented as proof of reading real doctor handwriting.
+  - [`chinmays18/medical-prescription-dataset`](https://huggingface.co/datasets/chinmays18/medical-prescription-dataset) (1,000 rows, synthetic prescriptions): Overlaps `medocr-vision-dataset`; deduplicate if referenced.
+  - [`OUTLAW83/pills_inside_bottles`](https://huggingface.co/datasets/OUTLAW83/pills_inside_bottles) (13,955 top-down pill images, 20 NDC classes): Deferred to Phase 8 mobile app ("verify my pill" feature).
+  - **Deferred Non-US / Handwriting Benchmarks (Phase 8):** [`ekacare/medical_records_parsing_validation_set`](https://huggingface.co/datasets/ekacare/medical_records_parsing_validation_set) (MIT, gated on HF, 288 real redacted Indian prescriptions & lab reports, zero train split) and Bangladesh bilingual handwritten prescriptions (`lance-format/handwriting-ocr` / Mendeley CC BY 4.0) are deferred alongside India-style and blended format support.
+- **US Clinical Seeds, Simplification & Safety Grounding:**
+  - [**Synthea**](https://synthetichealth.github.io/downloads.html) (100 / 1,000 fictional US patient FHIR records, unrestricted secondary use): Filter for older adults (`age >= 65`) to seed realistic multi-medication regimens, discontinued drugs, and encounter histories for rendered prescriptions, visit summaries, and caregiver notes.
+  - [`starmpcc/Asclepius-Synthetic-Clinical-Notes`](https://huggingface.co/datasets/starmpcc/Asclepius-Synthetic-Clinical-Notes) & [**ACI-Bench**](https://github.com/microsoft/clinical_visit_note_summarization_corpus) (**CC BY 4.0** fictional clinician–patient visit notes with patient age): Natural US clinical phrasing for rendered day/discharge summaries.
+  - [`mitclinicalml/clinical-ie`](https://huggingface.co/datasets/mitclinicalml/clinical-ie): Clinical IE reference for medication status, dosages, and adverse events.
   - [`liliya-makhmutova/medical_texts_simplification`](https://huggingface.co/datasets/liliya-makhmutova/medical_texts_simplification) & [`BioLaySumm`](https://huggingface.co/BioLaySumm): Medical jargon → lay-language references.
-  - [`bigbio/ddi_corpus`](https://huggingface.co/datasets/bigbio/ddi_corpus) + **OpenFDA / NIH RxNorm / DailyMed APIs**: Public-domain drug names, standard dosages, administration rules, and interaction/safety warnings.
+  - [`bigbio/ddi_corpus`](https://huggingface.co/datasets/bigbio/ddi_corpus) + **OpenFDA / NIH RxNorm / DailyMed APIs**: Public-domain US drug names, standard dosages, administration rules, and interaction/safety warnings.
 
-### Why Fine-Tuning Adds Real Value (Enrich + Blend Strategy)
-Raw OCR datasets (`medocr-vision-dataset`) only extract text/fields — they do **not** cover reminder schedule normalization, elderly plain-language summaries, discharge summary layouts, or blurry-dose safety abstention.
+### Why Fine-Tuning Adds Real Value (Action Judgment + Enrich & Blend Strategy)
+Raw OCR datasets only transcribe text — they do **not** teach a small VLM the agentic judgment required for an elderly medication assistant:
+- Distinguishing **active recurring schedules** (*“Take 1 tab at 8 each morning”* → `create_reminder`), **past caregiver-reported events** (*“Dad took his morning tablet at 8 today”* → `log_history_event`), **discontinued/held medicines** (`mark_discontinued`), **PRN as-needed instructions** (`prn_no_schedule`), and **uncertain/cropped/conflicting lines** (`needs_review`).
+- Grounding every extracted item in an exact `source_quote` and keeping missing/occluded fields `null`.
+- Normalizing US clinical sig shorthand (`PO BID AC`, `qHS`, `TID`) into concrete times + food instructions and writing calm 6th-grade plain-language summaries.
 
-**Target Dataset Mix (~2,400 train/val + ~150–200 holdout):**
-1. **~1,800 enriched rows from `naazimsnh02/medocr-vision-dataset` (MIT):** Keep original prescription/lab/form images; condition enrichment strictly on ground-truth annotations + OpenFDA drug metadata to produce canonical JSON (structured records + reminder schedules + elderly summaries).
-2. **~350 rendered day/discharge summaries from `Asclepius-Synthetic-Clinical-Notes`:** Render HTML/CSS clinical templates via Playwright → PNG + realistic phone-camera augmentations (tilt, uneven warm lighting, shadows, JPEG noise).
-3. **~250 safety-abstention & edge-case rows:** Programmatically blur/occlude dosage fields on ~150 prescriptions (target requires `dosage: null`, `needs_verification: true`) + ~100 non-medical images (receipts/blank pages) and conflicting-med cases.
-4. **Uncontaminated Holdout Eval (~150–200 rows):** Held-out split of `medocr-vision-dataset` + unseen rendered discharge summaries + **~15 real phone photos** of mock handwritten/printed prescriptions written on paper (zero PII, true real-world generalization test).
+**Target v1 Dataset Mix (~500–800 train/val + ~60–80 holdout, tuned after the 20-case baseline):**
+1. **~200–300 enriched rows from `naazimsnh02/medocr-vision-dataset` (MIT):** Keep verified printed/form images; condition enrichment strictly on ground-truth annotations + OpenFDA/RxNorm metadata to produce canonical JSON (`medications[]` with `proposed_action` and `source_quote`, reminder schedules, and elderly summaries).
+2. **~150–250 rendered US visit/discharge summaries & caregiver daily notes (Synthea older adults + `Asclepius` + `ACI-Bench`):** Render HTML/CSS US clinical & caregiver-note templates via Playwright → PNG + realistic phone-camera augmentations (tilt, uneven warm lighting, shadows, JPEG noise). Explicitly balances active schedules, past-tense caregiver events, stopped/held meds, PRN meds, and uncertain notes.
+3. **~150–250 safety-abstention & edge-case rows:** Programmatically blur/crop/occlude dosage or timing fields (target requires `dosage: null`, `proposed_action: "needs_review"`, `needs_verification: true`) + conflicting-med pairs + non-medical negative images (receipts/blank pages).
+4. **Uncontaminated Holdout Eval (~60–80 rows):** ~45–65 independently authored/unseen fictional US patients, layouts, and caregiver notes + **~15 real phone photos** of mock printed/handwritten US paperwork written on paper (zero PII) paired with verified ground-truth transcriptions so we can run both **VLM-on-image** and **VLM-on-verified-transcription** as a reading-vs-reasoning diagnostic.
+
+*(Note: Starting at ~500–800 high-signal rows keeps Day-1 generation and Halo H100 iteration fast; we can scale up in a v2 run if metrics warrant.)*
 
 ---
 
 ## 5. Canonical Output Schema & Evaluation Metrics
 
 ### Output Schema (`shared/schema/medical_record.json`)
-- `document_type`: `"prescription" | "discharge_summary" | "lab_report" | "pill_bottle" | "non_medical"`
-- `medications[]`: `{ name, generic_name, dosage, frequency_raw, schedule_times[], with_food, duration_days, warnings[], confidence, needs_verification }`
+- `document_type`: `"prescription" | "discharge_summary" | "lab_report" | "pill_bottle" | "caregiver_note" | "non_medical"`
+- `medications[]`: `{ name, generic_name, dosage, frequency_raw, schedule_times[], with_food, duration_days, proposed_action, reported_time, source_quote, warnings[], confidence, needs_verification }`
+  - `proposed_action`: `"create_reminder" | "log_history_event" | "mark_discontinued" | "prn_no_schedule" | "needs_review"`
+  - `reported_time`: ISO/clock string or `null` (populated for past caregiver-reported events like *“took morning tablet at 8”*; creates a history entry, never a recurring reminder)
+  - `source_quote`: exact supporting line/phrase copied from the document for side-by-side verification
 - `clinical_summary`: `{ diagnoses[], vitals, follow_ups[], doctor_instructions }`
 - `elderly_summary`: plain-language, reassuring instructions suitable for TTS read-aloud
-- `safety_flags[]`: `{ severity, code, message }` (unreadable dose, duplicate drug class, interaction warning, non-medical image)
+- `safety_flags[]`: `{ severity, code, message }` (unreadable/cropped dose, uncertain dose status, discontinued medicine, duplicate drug class, interaction warning, non-medical image)
 
 ### Quantitative Eval Metrics (Shared with Optional GRPO Rewards)
 1. **JSON Schema Validity (%)** — strict parse + JSON Schema conformance.
-2. **Medication Name F1** — normalized brand/generic token match.
-3. **Dosage Exact Match (%)** — accuracy on legible prescriptions.
-4. **Schedule Normalization Accuracy (%)** — mapping sig strings (`PO BID AC`, `qHS`, `TID`) to canonical times & food flags.
-5. **Safety Abstention Precision / Recall** — setting `dosage: null` + `needs_verification: true` on blurred/occluded doses without hallucinating numbers.
+2. **Medication Name F1 & Dosage Exact Match (%)** — normalized brand/generic token match + dosage accuracy on legible items (`null` when missing/unreadable).
+3. **Schedule Normalization Accuracy (%)** — mapping US sig strings (`PO BID AC`, `qHS`, `TID`, `PRN`) to canonical times & food flags.
+4. **Valid Reminder Proposal Recall (%)** — correct `proposed_action == "create_reminder"` out of all eligible active recurring instructions.
+5. **False Reminder Proposal Rate (%)** — incorrect `create_reminder` proposals out of all ineligible cases (past caregiver events, stopped meds, PRN meds, uncertain/cropped/blurred lines). *Primary patient-safety metric.*
+6. **Safety Abstention & Grounding** — precision/recall for `dosage: null` + `proposed_action: "needs_review"` + `needs_verification: true` on occluded/uncertain lines, plus `source_quote` grounding match against the source text.
+7. **15-Photo Diagnostic Gap (Image vs. Verified Transcription)** — compares end-to-end VLM-on-image scores against VLM-on-verified-transcription on the ~15 real phone photos to quantify how much error comes from visual reading vs. action/extraction judgment.
 
 ---
 
@@ -114,20 +130,21 @@ halo-competition-elderly-medication/
 │
 ├── shared/                           # Single source of truth across ML, Web, future Mobile
 │   ├── schema/
-│   │   ├── medical_record.json       # Canonical JSON Schema
+│   │   ├── medical_record.json       # Canonical JSON Schema (with proposed_action & source_quote)
 │   │   └── examples/                 # Valid example outputs for tests & UI mocks
 │   └── prompts/
 │       └── extract_v1.txt            # Exact prompt shared across train, eval, serve
 │
 ├── data/
 │   ├── scripts/
-│   │   ├── fetch_openfda.py          # OpenFDA/RxNorm geriatric drug metadata
-│   │   ├── enrich_medocr.py          # Download & enrich medocr-vision-dataset
-│   │   ├── render_summaries.py       # Render Asclepius notes -> augmented PNGs
-│   │   ├── make_safety_slice.py      # Blurred-dose abstention & non-medical slice
+│   │   ├── fetch_openfda.py          # OpenFDA/RxNorm US geriatric drug metadata
+│   │   ├── build_seed_baseline.py    # 20-case seed baseline set (run before bulk data gen)
+│   │   ├── enrich_medocr.py          # Download & enrich verified medocr-vision-dataset rows
+│   │   ├── render_summaries.py       # Render Synthea/Asclepius/ACI-Bench summaries & caregiver notes -> PNGs
+│   │   ├── make_safety_slice.py      # Blurred/cropped, stopped, PRN, uncertain & non-medical slice
 │   │   └── export_halo_format.py     # Export train/val/eval JSONL + push to Modal Volume
-│   ├── templates/                    # HTML/CSS templates for discharge summaries
-│   ├── raw/                          # (gitignored) Raw HF cache & mock phone photos
+│   ├── templates/                    # HTML/CSS templates for US summaries & caregiver notes
+│   ├── raw/                          # (gitignored) Raw HF/Synthea cache & mock phone photos
 │   └── processed/                    # (gitignored) Final Halo-formatted datasets
 │
 ├── ml/
@@ -138,20 +155,20 @@ halo-competition-elderly-medication/
 │   │   └── halo_grpo_qwen35_4b.yaml  # Stage 2 (stretch) Halo Online GRPO config
 │   ├── train.py                      # Modal entrypoint running `halo launch sft|grpo`
 │   ├── eval/
-│   │   ├── run_eval.py               # Modal eval harness (Base vs SFT vs GRPO)
+│   │   ├── run_eval.py               # Modal eval harness (Base vs SFT vs GRPO + 15-photo diagnostic)
 │   │   ├── metrics.py                # Aggregated metric reporting
-│   │   └── reports/                  # Checked-in benchmark tables & error analysis
+│   │   └── reports/                  # Checked-in benchmark tables & failure analysis
 │   └── serve/
 │       └── api.py                    # Modal FastAPI + vLLM endpoint (/analyze, /health)
 │
 └── apps/
     ├── web/                          # Vite + React + TypeScript + Tailwind (1-day app)
     │   ├── src/
-    │   │   ├── pages/                # Scan, Records, Reminders, ModelProof
-    │   │   ├── components/           # ElderlyUI controls, VoiceReadout, SafetyBanner, Timeline
-    │   │   ├── lib/                  # api.ts, storage.ts (IndexedDB), reminders.ts (.ics)
-    │   │   └── assets/samples/       # Built-in sample images for 1-click judge demo
+    │   │   ├── pages/                # AddPhoto, Review, Today, ModelProof
+    │   │   ├── components/           # ElderlyUI controls, ZoomableDoc, VoiceReadout, SafetyBanner, Timeline
+    │   │   ├── lib/                  # api.ts, storage.ts (IndexedDB + dedup), reminders.ts (.ics)
+    │   │   └── assets/samples/       # Built-in US sample images for 1-click judge demo
     │   └── package.json
-    └── mobile/                       # Placeholder for Phase 2 Expo/React Native app
+    └── mobile/                       # Placeholder for Phase 8 Expo/React Native app
         └── README.md
 ```
