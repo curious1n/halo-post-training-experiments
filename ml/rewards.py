@@ -256,7 +256,7 @@ def validate_record_schema(
 
 def normalize_text(text: str | None) -> str:
     """Normalize punctuation, unicode quotes/dashes, case, and whitespace."""
-    if not text:
+    if not text or not isinstance(text, str):
         return ""
     s = text.lower()
     s = (
@@ -290,9 +290,13 @@ def normalize_drug_name(name: str | None) -> str:
     return " ".join(tokens)
 
 
-def normalize_dosage(dosage: str | None) -> str | None:
+def normalize_dosage(dosage: Any) -> str | None:
     """Canonicalize dosage strings (e.g. '500.0mg' -> '500 mg', '50 µg' -> '50 mcg')."""
-    if dosage is None:
+    if dosage is None or isinstance(dosage, bool):
+        return None
+    if isinstance(dosage, (int, float)):
+        dosage = str(dosage)
+    elif not isinstance(dosage, str):
         return None
     s = normalize_text(dosage)
     if not s:
