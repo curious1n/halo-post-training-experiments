@@ -66,3 +66,10 @@ def test_healthz_spa_assets_headers_and_traversal_blocked(tmp_path: Path) -> Non
     assert r_trav.status_code == 200
     assert "TOP_SECRET" not in r_trav.text
     assert "ClearMed" in r_trav.text
+
+
+def test_web_frontend_container_cap_is_bounded() -> None:
+    web_src = (Path(__file__).resolve().parent.parent / "serve" / "web.py").read_text(
+        encoding="utf-8"
+    )
+    assert "max_containers=2" in web_src

@@ -50,7 +50,8 @@ jobs:
       - name: Build static web bundle
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_API_BASE_URL: https://curious1n--elderly-medical-agent-api.us-east.modal.run
+          # Optional repository variable; empty by default so visitors bring their own Modal endpoint
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: |
           pnpm run build
           cp dist/index.html dist/404.html

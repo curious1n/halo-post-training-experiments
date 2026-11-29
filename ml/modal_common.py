@@ -50,6 +50,7 @@ _ALLOWED_ENV_KEYS: Final[tuple[str, ...]] = (
     "MODAL_TOKEN_SECRET",
     "HF_TOKEN",
     "WANDB_API_KEY",
+    "API_AUTH_TOKEN",
 )
 
 COMMON_ENV_VARS: Final[dict[str, str]] = {
@@ -108,6 +109,19 @@ def get_runtime_secrets(
     if not secret_dict:
         return []
     return [modal.Secret.from_dict(secret_dict)]
+
+
+def get_api_gateway_secrets(env_path: Path = ENV_FILE_PATH) -> list[modal.Secret]:
+    """Build least-privilege Modal Secret list for the CPU API gateway (`API_AUTH_TOKEN` only).
+
+    Never injects `HF_TOKEN`, `WANDB_API_KEY`, or Modal admin tokens into the HTTP gateway.
+    """
+    if not os.environ.get("MODAL_IS_REMOTE"):
+        load_primary_env(env_path)
+    token = (os.environ.get("API_AUTH_TOKEN") or "").strip()
+    if not token:
+        return []
+    return [modal.Secret.from_dict({"API_AUTH_TOKEN": token})]
 
 
 # Load primary env locally when imported in CLI/client contexts (no-op inside remote Modal container).

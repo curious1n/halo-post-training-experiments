@@ -113,6 +113,7 @@ def create_static_app(dist_dir: Path = REMOTE_DIST_DIR) -> FastAPI:
     cpu=0.5,
     memory=512,
     scaledown_window=300,
+    max_containers=2,
 )
 @modal.concurrent(max_inputs=64)
 @modal.asgi_app(label=WEB_APP_NAME)

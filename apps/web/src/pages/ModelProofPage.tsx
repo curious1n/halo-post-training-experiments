@@ -24,15 +24,21 @@ import type { ActiveDraft, CompareResponse, ProposedAction } from "../types/medi
 interface ModelProofPageProps {
   currentDraft: ActiveDraft | null;
   apiBaseUrl: string;
+  apiToken: string;
+  apiAuthMissing: boolean;
   autoCompareSampleId: string | null;
   onClearAutoCompare: () => void;
+  onOpenApiSettings: () => void;
 }
 
 export function ModelProofPage({
   currentDraft,
   apiBaseUrl,
+  apiToken,
+  apiAuthMissing,
   autoCompareSampleId,
   onClearAutoCompare,
+  onOpenApiSettings,
 }: ModelProofPageProps) {
   const holdoutCaptionId = useId();
   const diagCaptionId = useId();
@@ -64,6 +70,14 @@ export function ModelProofPage({
   }, []);
 
   const runLiveCompare = async (sourceKey: string) => {
+    if (!apiBaseUrl) {
+      setCompareError(
+        "Connect your Modal API endpoint in Modal API Settings before running live comparison.",
+      );
+      onOpenApiSettings();
+      return;
+    }
+
     compareAbortRef.current?.abort();
     const controller = new AbortController();
     compareAbortRef.current = controller;
@@ -104,6 +118,7 @@ export function ModelProofPage({
 
       const result = await compareDocumentPhoto(file, fileName, {
         baseUrl: apiBaseUrl,
+        apiToken,
         signal: controller.signal,
       });
 
@@ -207,6 +222,23 @@ export function ModelProofPage({
             </p>
           </div>
         </div>
+
+        {(!apiBaseUrl || apiAuthMissing) && (
+          <div className="rounded-xl border-2 border-amber-700 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-950">
+            <p className="text-sm font-semibold m-0">
+              {!apiBaseUrl
+                ? "Connect your Modal API endpoint to run live Base vs. Halo SFT comparisons on H100. All benchmark tables below work offline."
+                : "Your Modal API requires an Access Token. Enter it in Modal API Settings before running live compare."}
+            </p>
+            <button
+              type="button"
+              onClick={onOpenApiSettings}
+              className="tap-target shrink-0 px-4 py-2 rounded-xl bg-[#0F4C5C] hover:bg-[#0A3642] text-white border-2 border-[#082B35] font-bold text-sm cursor-pointer"
+            >
+              {!apiBaseUrl ? "Connect Modal API" : "Enter Token"}
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
           <div className="flex-1 space-y-1">

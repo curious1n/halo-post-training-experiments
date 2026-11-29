@@ -5,6 +5,7 @@ import {
   FileText,
   FlaskConical,
   Loader2,
+  Server,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -25,6 +26,8 @@ interface AddPhotoPageProps {
   analyzeElapsedSec: number;
   analyzeError: string | null;
   selectedModel: ModelVariant;
+  apiConfigured: boolean;
+  apiAuthMissing: boolean;
   onSelectModel: (model: ModelVariant) => void;
   onAnalyzeFile: (
     file: File,
@@ -35,6 +38,7 @@ interface AddPhotoPageProps {
   onSeedStarterRegimen: () => void;
   onGoToToday: () => void;
   onCompareSample: (sample: DemoSample) => void;
+  onOpenApiSettings: () => void;
 }
 
 export function AddPhotoPage({
@@ -43,12 +47,15 @@ export function AddPhotoPage({
   analyzeElapsedSec,
   analyzeError,
   selectedModel,
+  apiConfigured,
+  apiAuthMissing,
   onSelectModel,
   onAnalyzeFile,
   onCancelAnalyze,
   onSeedStarterRegimen,
   onGoToToday,
   onCompareSample,
+  onOpenApiSettings,
 }: AddPhotoPageProps) {
   const cameraInputId = useId();
   const fileInputId = useId();
@@ -121,6 +128,36 @@ export function AddPhotoPage({
           you check every medicine before turning on any reminders.
         </p>
       </section>
+
+      {/* Bring-Your-Own Modal API Callout when unconfigured or missing auth token */}
+      {(!apiConfigured || apiAuthMissing) && (
+        <section
+          role="region"
+          aria-label="Modal API connection required"
+          className="rounded-2xl border-2 border-amber-700 bg-amber-50 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-amber-950"
+        >
+          <div className="space-y-1">
+            <h2 className="text-lg font-extrabold m-0 flex items-center gap-2">
+              <Server className="w-5 h-5 text-amber-800 shrink-0" aria-hidden="true" />
+              {!apiConfigured
+                ? "Connect Your Modal API Endpoint to Scan Live"
+                : "API Access Token Required"}
+            </h2>
+            <p className="text-base m-0 reading-prose">
+              {!apiConfigured
+                ? "To keep GPU inference on each user's own Modal account, live scanning requires connecting your Modal endpoint URL (and optional access token). You can still browse Model Proof benchmarks and Today's demo offline."
+                : "Your connected Modal endpoint has API_AUTH_TOKEN enabled. Enter your Bearer access token in Modal API Settings before scanning."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenApiSettings}
+            className="tap-target shrink-0 px-5 py-3 rounded-xl bg-[#0F4C5C] hover:bg-[#0A3642] text-white border-2 border-[#082B35] font-bold cursor-pointer"
+          >
+            {!apiConfigured ? "Connect Modal API" : "Enter Access Token"}
+          </button>
+        </section>
+      )}
 
       {/* Primary Camera + Upload Card */}
       <section className="cm-card bg-white border-2 border-slate-400 rounded-2xl p-5 sm:p-7 space-y-5 shadow-xs">
@@ -292,16 +329,25 @@ export function AddPhotoPage({
             {analyzeError && (
               <div
                 role="alert"
-                className="rounded-xl border-2 border-red-700 bg-red-50 p-4 text-red-950 flex items-start gap-3"
+                className="rounded-xl border-2 border-red-700 bg-red-50 p-4 text-red-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
-                <AlertTriangle
-                  className="w-6 h-6 text-red-800 shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <div className="space-y-1">
-                  <p className="font-bold m-0">Could not read that photo</p>
-                  <p className="m-0">{analyzeError}</p>
+                <div className="flex items-start gap-3">
+                  <AlertTriangle
+                    className="w-6 h-6 text-red-800 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="font-bold m-0">Could not read that photo</p>
+                    <p className="m-0">{analyzeError}</p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={onOpenApiSettings}
+                  className="tap-target shrink-0 px-4 py-2 rounded-xl bg-white hover:bg-red-100 text-red-950 border-2 border-red-800 font-bold text-sm cursor-pointer"
+                >
+                  Open API Settings
+                </button>
               </div>
             )}
 

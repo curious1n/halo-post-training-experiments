@@ -23,6 +23,7 @@ Deploy:
 
 import asyncio
 import hashlib
+import hmac
 import inspect
 import io
 import os
@@ -36,6 +37,7 @@ from typing import Annotated, Any, Literal
 import modal
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
@@ -53,6 +55,7 @@ from ml.modal_common import (
     SERVE_APP_NAME,
     api_gateway_image,
     checkpoints_vol,
+    get_api_gateway_secrets,
     get_runtime_secrets,
     hf_cache_vol,
     inference_image,
@@ -91,10 +94,19 @@ SERVE_CHECKPOINT_PATH = os.environ.get(
     DEFAULT_FINETUNED_CHECKPOINT_PATH,
 )
 
+# Locked default CORS allowlist (never defaults to wildcard `*`).
+# Override via `CORS_ALLOW_ORIGINS` (comma-separated origins) when deploying for another origin.
+DEFAULT_CORS_ALLOW_ORIGINS = (
+    "https://curious1n--elderly-medical-agent-web.us-east.modal.run,"
+    "http://localhost:5173,"
+    "http://127.0.0.1:5173"
+)
+
 # Propagate deploy-time serving overrides cleanly into remote Modal containers.
+# Note: `API_AUTH_TOKEN` is never placed here; it is injected only via `get_api_gateway_secrets()`.
 _SERVE_RUNTIME_ENV: dict[str, str] = {
     "ELDERLY_MED_CHECKPOINT_PATH": SERVE_CHECKPOINT_PATH,
-    "CORS_ALLOW_ORIGINS": os.environ.get("CORS_ALLOW_ORIGINS", "*"),
+    "CORS_ALLOW_ORIGINS": os.environ.get("CORS_ALLOW_ORIGINS", DEFAULT_CORS_ALLOW_ORIGINS),
 }
 
 app = modal.App(SERVE_APP_NAME)
@@ -211,6 +223,7 @@ class HealthResponse(BaseModel):
     schema_version: str
     max_upload_mb: int
     gpu: str
+    auth_required: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -240,10 +253,23 @@ def get_schema_path() -> Path:
 
 
 def parse_cors_origins(raw: str | None = None) -> list[str]:
-    """Parse comma-separated `CORS_ALLOW_ORIGINS` env var; defaults to wildcard `*`."""
-    value = raw if raw is not None else os.environ.get("CORS_ALLOW_ORIGINS", "*")
-    origins = [part.strip() for part in value.split(",") if part.strip()]
-    return origins or ["*"]
+    """Parse comma-separated `CORS_ALLOW_ORIGINS`; falls back to locked default origins (never `*`)."""
+    value = raw if raw is not None else os.environ.get("CORS_ALLOW_ORIGINS", DEFAULT_CORS_ALLOW_ORIGINS)
+    origins = [part.strip().rstrip("/") for part in value.split(",") if part.strip()]
+    if origins:
+        return origins
+    return [part.strip().rstrip("/") for part in DEFAULT_CORS_ALLOW_ORIGINS.split(",") if part.strip()]
+
+
+def extract_bearer_or_api_key(request: Request) -> str | None:
+    """Extract an API token from `Authorization: Bearer <token>` or `X-API-Key: <token>`."""
+    auth_header = request.headers.get("authorization", "").strip()
+    if auth_header:
+        scheme, _, credentials = auth_header.partition(" ")
+        if scheme.lower() == "bearer" and credentials.strip():
+            return credentials.strip()
+    api_key = request.headers.get("x-api-key", "").strip()
+    return api_key or None
 
 
 def resolve_model_source(
@@ -656,7 +682,7 @@ def summarize_comparison(
     timeout=300,
     startup_timeout=360,
     scaledown_window=30,
-    max_containers=4,
+    max_containers=2,
     volumes={
         HF_CACHE_MOUNT: hf_cache_vol,
         CHECKPOINTS_MOUNT: checkpoints_vol,
@@ -914,6 +940,7 @@ def create_fastapi_app(
     schema_path: Path | None = None,
     prompt_text: str | None = None,
     checkpoint_path: str | None = None,
+    auth_token: str | None = None,
 ) -> FastAPI:
     """Build the FastAPI app with optional dependency injection for fast local tests."""
     resolved_ckpt = checkpoint_path or os.environ.get(
@@ -927,6 +954,10 @@ def create_fastapi_app(
     resolved_origins = cors_origins if cors_origins is not None else parse_cors_origins()
     resolved_schema = schema_path or get_schema_path()
     resolved_prompt = prompt_text if prompt_text is not None else get_prompt_text()
+    resolved_auth_token = (
+        auth_token if auth_token is not None else os.environ.get("API_AUTH_TOKEN", "")
+    ).strip()
+    auth_required = bool(resolved_auth_token)
 
     api = FastAPI(
         title="Elderly Personal Medical Agent API",
@@ -935,14 +966,33 @@ def create_fastapi_app(
             "for US medical paperwork extraction, action judgment, and safety abstention."
         ),
         version="1.0.0",
+        docs_url=None if auth_required else "/docs",
+        redoc_url=None if auth_required else "/redoc",
+        openapi_url=None if auth_required else "/openapi.json",
     )
 
+    if auth_required:
+
+        @api.middleware("http")
+        async def enforce_api_auth(request: Request, call_next):
+            if request.method == "POST" and request.url.path in {"/analyze", "/compare"}:
+                supplied = extract_bearer_or_api_key(request)
+                if not supplied or not hmac.compare_digest(supplied, resolved_auth_token):
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "Missing or invalid API authentication token."},
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+            return await call_next(request)
+
+    # Register CORSMiddleware AFTER auth middleware so Starlette runs it outermost:
+    # OPTIONS preflights succeed cleanly and 401 responses still carry CORS headers.
     api.add_middleware(
         CORSMiddleware,
         allow_origins=resolved_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=["Accept", "Authorization", "Content-Type", "X-API-Key"],
     )
 
     preprocess_sem: asyncio.Semaphore | None = None
@@ -989,15 +1039,18 @@ def create_fastapi_app(
 
     @api.get("/")
     async def root() -> dict[str, Any]:
+        endpoints = {
+            "health": "GET /health",
+            "analyze": "POST /analyze?model=finetuned|base",
+            "compare": "POST /compare",
+        }
+        if not auth_required:
+            endpoints["docs"] = "GET /docs"
         return {
             "service": SERVE_APP_NAME,
             "status": "ok",
-            "endpoints": {
-                "health": "GET /health",
-                "analyze": "POST /analyze?model=finetuned|base",
-                "compare": "POST /compare",
-                "docs": "GET /docs",
-            },
+            "auth_required": auth_required,
+            "endpoints": endpoints,
         }
 
     @api.get("/health", response_model=HealthResponse)
@@ -1027,6 +1080,7 @@ def create_fastapi_app(
             schema_version=SCHEMA_VERSION,
             max_upload_mb=MAX_UPLOAD_MB,
             gpu="H100",
+            auth_required=auth_required,
         )
 
     @api.post("/analyze", response_model=AnalyzeResponse)
@@ -1194,7 +1248,9 @@ def create_fastapi_app(
     memory=2048,
     timeout=360,
     scaledown_window=30,
+    max_containers=2,
     volumes={CHECKPOINTS_MOUNT: checkpoints_vol},
+    secrets=get_api_gateway_secrets(),
 )
 @modal.concurrent(max_inputs=32)
 @modal.asgi_app(label=SERVE_APP_NAME)

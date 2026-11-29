@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -119,9 +120,14 @@ def verify_live_api(
     compare_filename: str = "diag15_111_glare_bottle.png",
     timeout_s: float = 300.0,
     skip_compare: bool = False,
+    api_token: str | None = None,
 ) -> dict[str, Any]:
     """Run full live contract verification against a deployed Modal API URL."""
     base_url = base_url.rstrip("/")
+    resolved_token = (
+        api_token if api_token is not None else os.environ.get("API_AUTH_TOKEN", "")
+    ).strip()
+    default_headers = {"Authorization": f"Bearer {resolved_token}"} if resolved_token else {}
     report: dict[str, Any] = {
         "base_url": base_url,
         "checks": {},
@@ -130,7 +136,12 @@ def verify_live_api(
         "all_passed": True,
     }
 
-    with httpx.Client(base_url=base_url, timeout=timeout_s, follow_redirects=True) as client:
+    with httpx.Client(
+        base_url=base_url,
+        headers=default_headers,
+        timeout=timeout_s,
+        follow_redirects=True,
+    ) as client:
         # 1. GET /health
         t0 = time.perf_counter()
         health_resp = client.get("/health")
@@ -350,6 +361,11 @@ def main() -> int:
         default=None,
         help="Optional path to write JSON verification report",
     )
+    parser.add_argument(
+        "--api-token",
+        default=None,
+        help="Optional Bearer token (defaults to API_AUTH_TOKEN env var when set)",
+    )
     args = parser.parse_args()
 
     report = verify_live_api(
@@ -357,6 +373,7 @@ def main() -> int:
         images_dir=args.images_dir,
         compare_filename=args.compare_filename,
         skip_compare=args.skip_compare,
+        api_token=args.api_token,
     )
     if args.report_out is not None:
         args.report_out.parent.mkdir(parents=True, exist_ok=True)

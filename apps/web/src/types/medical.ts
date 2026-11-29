@@ -168,6 +168,7 @@ export interface HealthResponse {
   schema_version: string;
   max_upload_mb: number;
   gpu: string;
+  auth_required?: boolean;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -5,15 +5,19 @@ import {
   ClipboardCheck,
   FlaskConical,
   HeartPulse,
+  Settings,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiSettingsDialog } from "./components/ApiSettingsDialog";
 import type { DemoSample } from "./data/samples";
 import {
-  DEFAULT_API_BASE_URL,
   analyzeDocumentPhoto,
   fetchApiHealth,
+  loadApiToken,
+  normalizeBaseUrl,
+  saveApiToken,
 } from "./lib/api";
 import { scheduleTodayBrowserNotifications } from "./lib/reminders";
 import { getLocalDateIso } from "./lib/schedule";
@@ -66,6 +70,11 @@ export function App() {
 
   const [apiHealth, setApiHealth] = useState<HealthResponse | null>(null);
   const [apiHealthError, setApiHealthError] = useState(false);
+  const [apiSettingsOpen, setApiSettingsOpen] = useState(false);
+  const [apiToken, setApiToken] = useState<string>(() => loadApiToken().token);
+  const [rememberToken, setRememberToken] = useState<boolean>(
+    () => loadApiToken().remember,
+  );
 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -74,7 +83,9 @@ export function App() {
     null,
   );
 
-  const apiBaseUrl = state.preferences.apiBaseUrlOverride || DEFAULT_API_BASE_URL;
+  const apiBaseUrl = normalizeBaseUrl(state.preferences.apiBaseUrlOverride);
+  const apiConfigured = Boolean(apiBaseUrl);
+  const apiAuthMissing = Boolean(apiHealth?.auth_required && !apiToken.trim());
 
   useEffect(() => {
     stateRef.current = state;
@@ -121,16 +132,25 @@ export function App() {
     document.title = SCREEN_TITLES[screen];
   }, [screen]);
 
-  // Check Modal /health on load (non-blocking)
+  // Check Modal /health on load when an endpoint is configured (non-blocking)
   useEffect(() => {
+    if (!apiBaseUrl) {
+      setApiHealth(null);
+      setApiHealthError(false);
+      return;
+    }
     const controller = new AbortController();
+    setApiHealth(null);
+    setApiHealthError(false);
     void fetchApiHealth(apiBaseUrl, controller.signal)
       .then((health) => {
         setApiHealth(health);
         setApiHealthError(false);
       })
       .catch(() => {
-        setApiHealthError(true);
+        if (!controller.signal.aborted) {
+          setApiHealthError(true);
+        }
       });
     return () => controller.abort();
   }, [apiBaseUrl]);
@@ -257,6 +277,14 @@ export function App() {
     duplicateOf: SavedDocument | null,
     clientSha256: string,
   ) => {
+    if (!apiBaseUrl) {
+      setAnalyzeError(
+        "Connect your Modal API endpoint in Modal API Settings before scanning a photo.",
+      );
+      setApiSettingsOpen(true);
+      return;
+    }
+
     analyzeAbortRef.current?.abort();
     const controller = new AbortController();
     analyzeAbortRef.current = controller;
@@ -269,6 +297,7 @@ export function App() {
       const response = await analyzeDocumentPhoto(file, file.name, {
         model: selectedModel,
         baseUrl: apiBaseUrl,
+        apiToken,
         signal: controller.signal,
       });
 
@@ -371,6 +400,33 @@ export function App() {
     }));
   };
 
+  const handleSaveApiSettings = ({
+    baseUrl,
+    apiToken: nextToken,
+    rememberToken: nextRemember,
+  }: {
+    baseUrl: string;
+    apiToken: string;
+    rememberToken: boolean;
+  }) => {
+    updateAppState((prev) => ({
+      ...prev,
+      preferences: {
+        ...prev.preferences,
+        apiBaseUrlOverride: baseUrl || null,
+      },
+    }));
+    saveApiToken(nextToken, nextRemember);
+    setApiToken(nextToken);
+    setRememberToken(nextRemember);
+    setAnalyzeError(null);
+    showToast(
+      baseUrl
+        ? "Saved Modal API connection settings."
+        : "Disconnected Modal API (offline browsing mode).",
+    );
+  };
+
   const handleCompareSample = (sample: DemoSample) => {
     setAutoCompareSampleId(sample.id);
     setScreen("proof");
@@ -406,30 +462,60 @@ export function App() {
               <p className="text-lg font-extrabold text-slate-950 leading-tight m-0">
                 ClearMed Companion
               </p>
-              <p className="text-xs font-semibold text-slate-700 m-0 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setApiSettingsOpen(true)}
+                className="mt-0.5 text-xs font-bold text-slate-800 hover:text-[#0F4C5C] bg-transparent border-0 p-0 inline-flex items-center gap-1.5 cursor-pointer underline decoration-slate-400 underline-offset-2"
+              >
                 <Activity
-                  className={`w-3.5 h-3.5 ${
-                    apiHealth?.status === "ok"
-                      ? "text-emerald-700"
-                      : apiHealthError
-                        ? "text-amber-700"
-                        : "text-slate-500"
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    !apiConfigured
+                      ? "text-amber-700"
+                      : apiHealth?.status === "ok"
+                        ? apiAuthMissing
+                          ? "text-amber-700"
+                          : "text-emerald-700"
+                        : apiHealthError
+                          ? "text-amber-700"
+                          : "text-slate-500"
                   }`}
                   aria-hidden="true"
                 />
                 <span>
-                  {apiHealth?.status === "ok"
-                    ? `Modal ${apiHealth.gpu} Ready`
-                    : apiHealthError
-                      ? "Modal API Standby"
-                      : "Connecting to Modal…"}
+                  {!apiConfigured
+                    ? "Connect Modal API"
+                    : apiHealth?.status === "ok"
+                      ? apiAuthMissing
+                        ? "Modal API: Token Needed"
+                        : apiHealth.auth_required
+                          ? `Modal ${apiHealth.gpu} Ready (Auth)`
+                          : `Modal ${apiHealth.gpu} Ready`
+                      : apiHealth?.status === "degraded"
+                        ? "Modal Base Ready"
+                        : apiHealthError
+                          ? "Modal API Standby"
+                          : "Connecting to Modal…"}
                 </span>
-              </p>
+              </button>
             </div>
           </div>
 
-          {/* Instant Accessibility Controls: A+ Large Text & Persistent Read Aloud */}
+          {/* Instant Accessibility & Connection Controls */}
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setApiSettingsOpen(true)}
+              className={`tap-target px-3.5 py-2 rounded-xl font-bold border-2 inline-flex items-center gap-1.5 cursor-pointer ${
+                !apiConfigured || apiAuthMissing
+                  ? "bg-amber-50 hover:bg-amber-100 text-amber-950 border-amber-700"
+                  : "bg-white hover:bg-slate-100 text-slate-900 border-slate-500"
+              }`}
+            >
+              <Settings className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="text-sm">
+                {!apiConfigured ? "Connect API" : "API Settings"}
+              </span>
+            </button>
             <button
               type="button"
               aria-pressed={state.preferences.largeText}
@@ -581,6 +667,8 @@ export function App() {
             analyzeElapsedSec={analyzeElapsedSec}
             analyzeError={analyzeError}
             selectedModel={selectedModel}
+            apiConfigured={apiConfigured}
+            apiAuthMissing={apiAuthMissing}
             onSelectModel={setSelectedModel}
             onAnalyzeFile={handleAnalyzeFile}
             onCancelAnalyze={() => analyzeAbortRef.current?.abort()}
@@ -589,6 +677,7 @@ export function App() {
             }
             onGoToToday={() => setScreen("today")}
             onCompareSample={handleCompareSample}
+            onOpenApiSettings={() => setApiSettingsOpen(true)}
           />
         )}
 
@@ -650,11 +739,23 @@ export function App() {
           <ModelProofPage
             currentDraft={activeDraft}
             apiBaseUrl={apiBaseUrl}
+            apiToken={apiToken}
+            apiAuthMissing={apiAuthMissing}
             autoCompareSampleId={autoCompareSampleId}
             onClearAutoCompare={() => setAutoCompareSampleId(null)}
+            onOpenApiSettings={() => setApiSettingsOpen(true)}
           />
         )}
       </main>
+
+      <ApiSettingsDialog
+        open={apiSettingsOpen}
+        currentBaseUrl={apiBaseUrl}
+        currentToken={apiToken}
+        currentRememberToken={rememberToken}
+        onSave={handleSaveApiSettings}
+        onClose={() => setApiSettingsOpen(false)}
+      />
 
       {/* Footer with Clear Medical Safety Disclaimer */}
       <footer className="border-t-2 border-slate-300 bg-white mt-auto">

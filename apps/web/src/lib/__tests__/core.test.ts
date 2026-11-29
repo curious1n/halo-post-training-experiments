@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { MedicationItem, SavedDocument } from "../../types/medical";
 import {
+  DEFAULT_API_BASE_URL,
+  fetchApiHealth,
+  normalizeBaseUrl,
+  validateApiBaseUrl,
+} from "../api";
+import {
   findExistingReminderForDrug,
   normalizeDrugName,
   reconcileAgainstExistingReminders,
@@ -440,5 +446,21 @@ describe("storage.ts & reminders.ts — confirmation reducer, dedup, pause/resum
     expect(takenOnce.takenLog["2026-11-29::" + allopurinolId + "::08:30"]).toBeTruthy();
     const undone = toggleTakenInState(takenOnce, "2026-11-29", allopurinolId, "08:30");
     expect(undone.takenLog["2026-11-29::" + allopurinolId + "::08:30"]).toBeUndefined();
+  });
+});
+
+describe("api.ts — Bring-Your-Own Modal defaults & URL validation", () => {
+  it("never hardcodes a personal Modal URL by default and validates user-supplied URLs", async () => {
+    expect(DEFAULT_API_BASE_URL).not.toContain("curious1n");
+    expect(normalizeBaseUrl(" https://example--api.modal.run/// ")).toBe(
+      "https://example--api.modal.run",
+    );
+    expect(validateApiBaseUrl("")).toBeNull();
+    expect(validateApiBaseUrl("https://my-workspace--elderly-medical-agent-api.modal.run")).toBeNull();
+    expect(validateApiBaseUrl("http://localhost:8000")).toBeNull();
+    expect(validateApiBaseUrl("not-a-url")).toBeTruthy();
+    expect(validateApiBaseUrl("javascript:alert(1)")).toBeTruthy();
+
+    await expect(fetchApiHealth("")).rejects.toThrow(/No Modal API endpoint/i);
   });
 });

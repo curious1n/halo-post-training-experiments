@@ -5,13 +5,87 @@ import type {
   ModelVariant,
 } from "../types/medical";
 
+// Strictly opt-in at build time via `VITE_API_BASE_URL`. Never falls back to a personal
+// Modal endpoint so public visitors connect their own Modal deployment (or an owner token).
 export const DEFAULT_API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, "") ||
-  "https://curious1n--elderly-medical-agent-api.us-east.modal.run";
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)
+    ?.trim()
+    .replace(/\/+$/, "") || "";
+
+const SESSION_TOKEN_KEY = "clearmed_modal_api_token_v1";
+const PERSISTED_TOKEN_KEY = "clearmed_modal_api_token_persisted_v1";
 
 export function normalizeBaseUrl(raw: string | null | undefined): string {
   const trimmed = (raw || "").trim().replace(/\/+$/, "");
   return trimmed || DEFAULT_API_BASE_URL;
+}
+
+export function validateApiBaseUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null; // Empty clears override (disconnects / reverts to build default)
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return "Please enter a valid http:// or https:// Modal endpoint URL.";
+    }
+    return null;
+  } catch {
+    return "Please enter a full URL starting with https:// (for example https://your-workspace--elderly-medical-agent-api.modal.run).";
+  }
+}
+
+export function loadApiToken(): { token: string; remember: boolean } {
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      const sessionVal = sessionStorage.getItem(SESSION_TOKEN_KEY);
+      if (sessionVal) {
+        return { token: sessionVal, remember: false };
+      }
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
+  try {
+    if (typeof localStorage !== "undefined") {
+      const persistedVal = localStorage.getItem(PERSISTED_TOKEN_KEY);
+      if (persistedVal) {
+        return { token: persistedVal, remember: true };
+      }
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
+  return { token: "", remember: false };
+}
+
+export function saveApiToken(token: string, remember: boolean): void {
+  const trimmed = token.trim();
+  try {
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      if (trimmed && !remember) {
+        sessionStorage.setItem(SESSION_TOKEN_KEY, trimmed);
+      }
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.removeItem(PERSISTED_TOKEN_KEY);
+      if (trimmed && remember) {
+        localStorage.setItem(PERSISTED_TOKEN_KEY, trimmed);
+      }
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
+}
+
+export function clearApiToken(): void {
+  saveApiToken("", false);
 }
 
 /**
@@ -33,7 +107,29 @@ export async function computeBlobSha256(blob: Blob): Promise<string> {
   return "";
 }
 
+function buildAuthHeaders(apiToken?: string): Record<string, string> {
+  const trimmed = (apiToken || "").trim();
+  if (!trimmed) return {};
+  return { Authorization: `Bearer ${trimmed}` };
+}
+
+function requireConfiguredBaseUrl(raw?: string): string {
+  const resolved = normalizeBaseUrl(raw);
+  if (!resolved) {
+    throw new Error(
+      "No Modal API endpoint is connected yet. Open Modal API Settings to enter your Modal endpoint URL.",
+    );
+  }
+  return resolved;
+}
+
 async function parseApiError(response: Response): Promise<string> {
+  if (response.status === 401) {
+    return "Authentication required (401). Open Modal API Settings and enter a valid API Access Token.";
+  }
+  if (response.status === 403) {
+    return "Access denied by the Modal API endpoint (403).";
+  }
   try {
     const data = (await response.json()) as { detail?: string };
     if (typeof data.detail === "string" && data.detail.trim()) {
@@ -58,7 +154,8 @@ export async function fetchApiHealth(
   baseUrl: string = DEFAULT_API_BASE_URL,
   signal?: AbortSignal,
 ): Promise<HealthResponse> {
-  const res = await fetch(`${normalizeBaseUrl(baseUrl)}/health`, {
+  const resolved = requireConfiguredBaseUrl(baseUrl);
+  const res = await fetch(`${resolved}/health`, {
     method: "GET",
     headers: { Accept: "application/json" },
     signal,
@@ -75,11 +172,12 @@ export async function analyzeDocumentPhoto(
   options: {
     model?: ModelVariant;
     baseUrl?: string;
+    apiToken?: string;
     signal?: AbortSignal;
   } = {},
 ): Promise<AnalyzeResponse> {
   const model = options.model || "finetuned";
-  const baseUrl = normalizeBaseUrl(options.baseUrl);
+  const baseUrl = requireConfiguredBaseUrl(options.baseUrl);
   const formData = new FormData();
   formData.append("file", file, fileName);
 
@@ -87,6 +185,7 @@ export async function analyzeDocumentPhoto(
     `${baseUrl}/analyze?model=${encodeURIComponent(model)}`,
     {
       method: "POST",
+      headers: buildAuthHeaders(options.apiToken),
       body: formData,
       signal: options.signal,
     },
@@ -102,15 +201,17 @@ export async function compareDocumentPhoto(
   fileName: string,
   options: {
     baseUrl?: string;
+    apiToken?: string;
     signal?: AbortSignal;
   } = {},
 ): Promise<CompareResponse> {
-  const baseUrl = normalizeBaseUrl(options.baseUrl);
+  const baseUrl = requireConfiguredBaseUrl(options.baseUrl);
   const formData = new FormData();
   formData.append("file", file, fileName);
 
   const res = await fetch(`${baseUrl}/compare`, {
     method: "POST",
+    headers: buildAuthHeaders(options.apiToken),
     body: formData,
     signal: options.signal,
   });

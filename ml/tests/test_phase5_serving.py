@@ -14,6 +14,7 @@ from PIL import Image
 
 from ml.modal_common import BASE_MODEL_ID, DEFAULT_FINETUNED_CHECKPOINT_PATH
 from ml.serve.api import (
+    DEFAULT_CORS_ALLOW_ORIGINS,
     MAX_UPLOAD_BYTES,
     ImageValidationError,
     ModelVariant,
@@ -28,6 +29,13 @@ from ml.serve.verify_live_api import _check_case_contract
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 GOLDEN_DIR = REPO_ROOT / "shared" / "schema" / "examples"
+
+
+@pytest.fixture(autouse=True)
+def _isolate_serving_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests deterministic regardless of local `.env` serving overrides."""
+    monkeypatch.delenv("API_AUTH_TOKEN", raising=False)
+    monkeypatch.delenv("CORS_ALLOW_ORIGINS", raising=False)
 
 
 def _make_image_bytes(
@@ -168,9 +176,15 @@ def test_model_source_and_checkpoint_probe(tmp_path: Path) -> None:
 
 
 def test_parse_cors_origins() -> None:
+    # Default/empty must fall back to locked origins and never wildcard '*'
+    default_origins = parse_cors_origins("")
+    assert "*" not in default_origins
+    assert "https://curious1n--elderly-medical-agent-web.us-east.modal.run" in default_origins
+    assert default_origins == [o.strip() for o in DEFAULT_CORS_ALLOW_ORIGINS.split(",") if o.strip()]
+
+    # Explicit '*' is still respected only if intentionally configured
     assert parse_cors_origins("*") == ["*"]
-    assert parse_cors_origins("") == ["*"]
-    assert parse_cors_origins("http://localhost:5173, https://demo.example.com ") == [
+    assert parse_cors_origins("http://localhost:5173/, https://demo.example.com/ ") == [
         "http://localhost:5173",
         "https://demo.example.com",
     ]
@@ -406,6 +420,106 @@ def test_analyze_and_compare_error_responses_and_sanitization() -> None:
     r_502 = client.post("/analyze", files={"file": ("ok.png", _make_image_bytes(), "image/png")})
     assert r_502.status_code == 502
     assert "SECRET_INTERNAL_TRACEBACK" not in r_502.text
+
+
+def test_api_auth_gates_inference_disables_swagger_and_preserves_cors() -> None:
+    rx_record = _load_golden("01_us_prescription_mixed_times.json")
+    infer_calls: list[ModelVariant] = []
+
+    async def _mock_infer(model: ModelVariant, img: bytes, prompt: str) -> dict[str, Any]:
+        infer_calls.append(model)
+        return {"raw_output": json.dumps(rx_record), "inference_latency_ms": 250}
+
+    allowed_origin = "https://curious1n--elderly-medical-agent-web.us-east.modal.run"
+    api = create_fastapi_app(
+        inference_fn=_mock_infer,
+        checkpoint_probe_fn=lambda: True,
+        cors_origins=[allowed_origin],
+        auth_token="super-secret-demo-token",
+    )
+    client = TestClient(api)
+
+    # Public Swagger / OpenAPI disabled when auth is enabled
+    assert client.get("/docs").status_code == 404
+    assert client.get("/redoc").status_code == 404
+    assert client.get("/openapi.json").status_code == 404
+
+    # Root and /health remain accessible and advertise auth_required=True without waking GPU
+    root_body = client.get("/").json()
+    assert root_body["auth_required"] is True
+    assert "docs" not in root_body["endpoints"]
+
+    health_body = client.get("/health").json()
+    assert health_body["status"] == "ok"
+    assert health_body["auth_required"] is True
+
+    # Preflight OPTIONS succeeds for allowed origin including Authorization & X-API-Key
+    preflight = client.options(
+        "/analyze",
+        headers={
+            "Origin": allowed_origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "authorization,content-type,x-api-key",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == allowed_origin
+
+    img_bytes = _make_image_bytes()
+
+    # Missing token -> 401 before touching GPU, with CORS header intact for allowed origin
+    unauth_analyze = client.post(
+        "/analyze",
+        headers={"Origin": allowed_origin},
+        files={"file": ("rx.png", img_bytes, "image/png")},
+    )
+    assert unauth_analyze.status_code == 401
+    assert unauth_analyze.headers.get("www-authenticate") == "Bearer"
+    assert unauth_analyze.headers.get("access-control-allow-origin") == allowed_origin
+
+    # Wrong token on /compare -> 401 before touching GPU
+    wrong_compare = client.post(
+        "/compare",
+        headers={"Authorization": "Bearer wrong-token"},
+        files={"file": ("rx.png", img_bytes, "image/png")},
+    )
+    assert wrong_compare.status_code == 401
+    assert infer_calls == []
+
+    # Valid Bearer token -> 200
+    ok_bearer = client.post(
+        "/analyze",
+        headers={"Authorization": "Bearer super-secret-demo-token"},
+        files={"file": ("rx.png", img_bytes, "image/png")},
+    )
+    assert ok_bearer.status_code == 200
+
+    # Valid X-API-Key header -> 200
+    ok_apikey = client.post(
+        "/compare",
+        headers={"X-API-Key": "super-secret-demo-token"},
+        files={"file": ("rx.png", img_bytes, "image/png")},
+    )
+    assert ok_apikey.status_code == 200
+    assert infer_calls == ["finetuned", "finetuned", "base"]
+
+    # When auth_token is explicitly empty, /docs stays available and auth_required=False
+    open_client = TestClient(
+        create_fastapi_app(
+            inference_fn=_mock_infer,
+            checkpoint_probe_fn=lambda: True,
+            auth_token="",
+        )
+    )
+    assert open_client.get("/docs").status_code == 200
+    assert open_client.get("/health").json()["auth_required"] is False
+
+
+def test_modal_serving_container_caps_are_bounded() -> None:
+    """Guardrail test: Modal GPU worker and CPU gateway both enforce max_containers=2."""
+    api_src = (REPO_ROOT / "ml" / "serve" / "api.py").read_text(encoding="utf-8")
+    assert api_src.count("max_containers=2") == 2
+    assert "max_containers=4" not in api_src
 
 
 def test_compare_endpoint_parallel_and_rich_diff_detection() -> None:
