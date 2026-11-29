@@ -655,7 +655,7 @@ def summarize_comparison(
     gpu="H100",
     timeout=300,
     startup_timeout=360,
-    scaledown_window=300,
+    scaledown_window=30,
     max_containers=4,
     volumes={
         HF_CACHE_MOUNT: hf_cache_vol,
@@ -1193,7 +1193,7 @@ def create_fastapi_app(
     cpu=1.0,
     memory=2048,
     timeout=360,
-    scaledown_window=300,
+    scaledown_window=30,
     volumes={CHECKPOINTS_MOUNT: checkpoints_vol},
 )
 @modal.concurrent(max_inputs=32)
