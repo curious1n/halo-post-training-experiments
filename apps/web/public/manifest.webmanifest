@@ -1,0 +1,17 @@
+{
+  "name": "ClearMed Companion — Elderly Medical Paperwork Helper",
+  "short_name": "ClearMed",
+  "description": "Photograph prescriptions, discharge summaries, pill bottles, or caregiver notes to understand what paperwork says and what to remember today.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#FAF8F4",
+  "theme_color": "#0F4C5C",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

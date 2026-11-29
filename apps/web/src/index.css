@@ -1,0 +1,252 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   ClearMed Companion — Elderly-First High-Contrast Design Tokens & Accessibility
+   - Never overrides root (:root / html) font-size so <meta name="text-scale">
+     and OS Dynamic Type / Font Size scaling work natively.
+   - Uses unitless line-height and min-block-size (never fixed heights) so text
+     reflows cleanly up to 200%+ zoom and 320px viewports.
+   ============================================================================ */
+
+:root {
+  color-scheme: light;
+  --cm-bg: #faf8f4;
+  --cm-surface: #ffffff;
+  --cm-surface-subtle: #f1f5f9;
+  --cm-ink: #0f172a;
+  --cm-ink-muted: #334155;
+  --cm-border: #64748b;
+  --cm-border-soft: #94a3b8;
+  --cm-primary: #0f4c5c;
+  --cm-primary-hover: #0a3642;
+  --cm-primary-soft: #e0f2f1;
+  --cm-accent: #b45309;
+  --cm-danger: #991b1b;
+  --cm-success: #166534;
+}
+
+body {
+  margin: 0;
+  background-color: var(--cm-bg);
+  color: var(--cm-ink);
+  font-family:
+    "Atkinson Hyperlegible",
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  font-size: 1.125rem; /* ~18px at default 16px root; scales with OS text-scale */
+  line-height: 1.55;
+  text-align: start;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
+}
+
+/* Instant A+ Large Text Mode — scales body & Tailwind v4 --text-* rem tokens by ~22%
+   without ever overriding root (:root / html) font-size so OS text-scale still applies */
+body.large-text-mode {
+  font-size: 1.375rem;
+  --text-xs: 0.9375rem;
+  --text-sm: 1.0625rem;
+  --text-base: 1.25rem;
+  --text-lg: 1.4375rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 1.875rem;
+  --text-3xl: 2.25rem;
+  --text-4xl: 2.625rem;
+}
+
+h1,
+h2,
+h3,
+th {
+  text-wrap: balance;
+}
+
+.reading-prose {
+  max-inline-size: 65ch;
+  text-wrap: pretty;
+}
+
+/* Accessible focus ring (>= 3:1 contrast) */
+:focus-visible {
+  outline: 3px solid var(--cm-primary);
+  outline-offset: 3px;
+}
+
+/* Skip link & screen-reader utility (accessibility guide) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus {
+  position: fixed;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 0.75rem;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background: var(--cm-primary);
+  color: #ffffff;
+  font-weight: 700;
+  border-radius: 0.5rem;
+  text-decoration: none;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.25);
+}
+
+/* Generous elderly tap target helper (never fixed height) */
+.tap-target {
+  min-block-size: 3.125rem;
+  min-inline-size: 3rem;
+}
+
+/* Native <dialog> modal rules (dialog guide: mandatory scroll containment) */
+dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: 2px solid var(--cm-ink);
+  border-radius: 1rem;
+  background: var(--cm-surface);
+  color: var(--cm-ink);
+  max-inline-size: min(40rem, calc(100vw - 1.5rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+}
+
+dialog.lightbox-dialog:modal {
+  max-inline-size: min(72rem, calc(100vw - 1.5rem));
+  inline-size: calc(100vw - 1.5rem);
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(15, 23, 42, 0.62);
+}
+
+/* Responsive accessible data table (responsive-table guide) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+  border: 2px solid var(--cm-border-soft);
+  border-radius: 0.75rem;
+  background: var(--cm-surface);
+}
+
+.cm-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: start;
+}
+
+.cm-table caption {
+  padding: 0.875rem 1rem;
+  text-align: start;
+  font-weight: 700;
+  background: var(--cm-surface-subtle);
+  border-block-end: 2px solid var(--cm-border-soft);
+}
+
+.cm-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: #e2e8f0;
+}
+
+.cm-table th,
+.cm-table td {
+  padding: 0.75rem 0.9rem;
+  border-block-end: 1px solid #cbd5e1;
+  vertical-align: top;
+}
+
+.cm-table thead th {
+  font-weight: 700;
+  color: var(--cm-ink);
+  border-block-end: 2px solid var(--cm-border-soft);
+}
+
+.cm-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--cm-surface);
+  font-weight: 600;
+  text-align: start;
+}
+
+.cm-table tbody tr.row-highlight,
+.cm-table tbody tr.row-highlight th {
+  background: #f0fdfa;
+}
+
+@container (width < 600px) {
+  .cm-table,
+  .cm-table thead,
+  .cm-table tbody,
+  .cm-table tr,
+  .cm-table th,
+  .cm-table td {
+    display: block;
+  }
+
+  .cm-table thead {
+    display: none;
+  }
+
+  .cm-table tbody tr {
+    margin: 0.75rem;
+    border: 2px solid var(--cm-border-soft);
+    border-radius: 0.75rem;
+    overflow: hidden;
+  }
+
+  .cm-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: #e2e8f0;
+    font-weight: 700;
+  }
+
+  .cm-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    border-block-end: 1px solid #e2e8f0;
+  }
+
+  .cm-table tbody td::before {
+    content: attr(data-label);
+    font-weight: 600;
+    color: var(--cm-ink-muted);
+  }
+}
+
+/* Forced Colors Mode (Windows High Contrast) support (color guide) */
+@media (forced-colors: active) {
+  button,
+  a,
+  dialog:modal,
+  .cm-card {
+    border: 2px solid CanvasText;
+  }
+
+  :focus-visible {
+    outline: 3px solid Highlight;
+  }
+}

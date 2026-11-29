@@ -30,6 +30,8 @@ ml/checkpoints/
 
 # Node / Web / Mobile
 node_modules/
+.pnpm-store/
+*.tsbuildinfo
 apps/web/dist/
 apps/web/.vite/
 apps/mobile/.expo/
