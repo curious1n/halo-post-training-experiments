@@ -94,13 +94,13 @@
 ---
 
 ## Phase 7 — Packaging, Deployment & Competition Submission (~45 min)
-- [ ] Write root `README.md` (overview, architecture diagram, reproducible Halo + Modal commands, Base vs. Fine-Tuned benchmark table + 15-photo diagnostic, honest failure note, medical safety disclaimer).
-- [ ] Write `docs/ARCHITECTURE.md` and `apps/mobile/README.md` (documenting how the future mobile app reuses `shared/` and Modal `/analyze`).
-- [ ] Deploy web app frontend (static build) and verify live demo URL end-to-end.
-- [ ] Record 60–90s demo video (photo scan → side-by-side review with `source_quote` + confirmation → Today reminders + caregiver history + voice readout + `.ics` → **one real failure alongside successes** → Base vs. Fine-Tuned benchmark).
-- [ ] Submit Halo Competition application (**Best use of Modal** track) with concrete repo/demo link before **November 30** (final submission by **December 10**).
+- [x] Write root `README.md` (overview, architecture diagram, reproducible Halo + Modal commands, Base vs. Fine-Tuned benchmark table + 15-photo diagnostic, honest failure note, medical safety disclaimer).
+- [x] Write `docs/ARCHITECTURE.md` and `apps/mobile/README.md` (documenting how the future mobile app reuses `shared/` and Modal `/analyze`).
+- [x] Deploy web app frontend (static build) and verify live demo URL end-to-end. *(Deployed static Vite bundle via lightweight CPU-only Modal ASGI host `ml/serve/web.py` at `https://curious1n--elderly-medical-agent-web.us-east.modal.run` + added optional GitHub Pages CI workflow `.github/workflows/deploy-web.yml`; verified live end-to-end in browser against `https://curious1n--elderly-medical-agent-api.us-east.modal.run` with 0 console errors, 0 failed requests, `A+` text scaling, glare safety abstention, photo zoom, and live Base vs. Halo SFT `/compare`.)*
+- [ ] Record 60–90s demo video (photo scan → side-by-side review with `source_quote` + confirmation → Today reminders + caregiver history + voice readout + `.ics` → **one real failure alongside successes** → Base vs. Fine-Tuned benchmark). *(Shot-by-shot 75s recording guide ready in `docs/DEMO_SCRIPT.md`.)*
+- [ ] Submit Halo Competition application (**Best use of Modal** track) with concrete repo/demo link before **November 30** (final submission by **December 10**). *(Ready to submit with repo `https://github.com/curious1n/halo-post-training-experiments`, live demo `https://curious1n--elderly-medical-agent-web.us-east.modal.run`, and live Modal API `https://curious1n--elderly-medical-agent-api.us-east.modal.run`.)*
 
-**DoD:** Publicly reviewable repo, deployed demo, benchmark report, and demo recording ready for submission.
+**DoD:** Publicly reviewable repo, deployed demo, benchmark report, and demo script ready for recording & final competition submission. *(Code & deployment complete; manual video recording & form submission remaining for human submitter.)*
 
 ---
 
